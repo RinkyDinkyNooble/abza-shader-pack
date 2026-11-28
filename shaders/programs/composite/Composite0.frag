@@ -218,8 +218,13 @@ vec4 reflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, float f
             int reflectionSteps = mirrorResult < 0 && !(ABZA_HELD_OFFSCREEN && gbufferData.materialID == MAT_HAND) ? SCREEN_SPACE_REFLECTION_STEP : 0;
             #if defined COMPANION_REFLECTIONS_ONLY && defined ABZA_COMPANION
                 // Every reflection from the mod's views: no screen-space steps while the mod's cube is there (held items
-                // keep theirs unless they trace the cube themselves)
-                if (abzaCompanionLinked() && gbufferData.materialID != MAT_HAND) {
+                // keep theirs unless they trace the cube themselves). Rays from far terrain texels start outside the
+                // cube and the lattice, so they keep theirs too unless the mirror view answered them
+                bool farOrigin = false;
+                #ifdef ABZA_FAR_TERRAIN
+                    farOrigin = depth > 1.0;
+                #endif
+                if (abzaCompanionLinked() && gbufferData.materialID != MAT_HAND && !farOrigin) {
                     reflectionSteps = 0;
                 }
             #endif

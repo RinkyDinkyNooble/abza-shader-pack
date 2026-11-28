@@ -2,6 +2,10 @@
 
 ABZA Shader is based on Sundial Lite v1.2.0 by GeForceLegend (GPL-3.0). This file lists every change, newest first.
 
+## 3.0.1 (2026-11-28)
+
+- With "Reflections from the mod only" on (Shaders Companion screen) and the mirror view off, water past your render distance reflected only the sky while the water nearer reflected the buildings and hills. It now reflects them too.
+
 ## 3.0.0 (2026-11-27)
 
 - With [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) 3.0.0: the mod's far terrain past your render distance is lit, fogged and shaded by this pack like the land around you, water included ("Far terrain", Shaders Companion screen). Under "Far terrain effects": far mountains, hills and trees cast shadows from the sun and the moon, clouds shadow the far land, and far mountains hide the sun from the haze in their shadow. Reflections and the mirror show the far terrain too. While Distant Horizons draws far terrain, its terrain is shown instead, as before.
