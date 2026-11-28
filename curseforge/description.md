@@ -131,6 +131,10 @@ The [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-com
 
 ***
 
+[![Wabbanode](https://raw.githubusercontent.com/RinkyDinkyNooble/abza4-public/main/assets/RinkyNooble-mod-banner-850.png)](https://wabbanode.com/affiliate/rinkynooble)
+
+***
+
 ## Credit
 
 **Sundial Lite** is made by GeForceLegend and released under the GNU General Public License v3.0 ([GitHub](https://github.com/GeForceLegend/Sundial-Lite), [Modrinth](https://modrinth.com/shader/sundial-lite), [CurseForge](https://www.curseforge.com/minecraft/shaders/sundial-lite)). ABZA Shader is an independent fork, not affiliated with or endorsed by GeForceLegend, released under the same licence. The source is on [GitHub](https://github.com/RinkyDinkyNooble/abza-shader-pack).
