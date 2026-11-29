@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.2 (2026-11-29)
+
+- Rain puddles now form on metal blocks too. With Shaders Companion's Auto-PBR Material Engine on, blocks it gives a metal look (many decorative modded blocks among them) stayed dry in the rain while the grass beside them got puddles. Resource packs' metal blocks take puddles too.
+
 ## 3.0.1 (2026-11-28)
 
 - With "Reflections from the mod only" on (Shaders Companion screen) and the mirror view off, water past your render distance reflected only the sky while the water nearer reflected the buildings and hills. It now reflects them too.

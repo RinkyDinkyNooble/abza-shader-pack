@@ -195,7 +195,7 @@ vec3 sunlightSpecular(vec3 viewDir, vec3 lightDir, vec3 normal, float smoothness
     return D * V * F;
 }
 
-float groundWetStrength(vec3 position, float normalDir, float metalness, float porosity, float outdoor) {
+float groundWetStrength(vec3 position, float normalDir, float porosity, float outdoor) {
     position *= 0.004;
     position.y *= 0.2;
     float noise = smooth3DNoise(position);
@@ -209,11 +209,8 @@ float groundWetStrength(vec3 position, float normalDir, float metalness, float p
     }
     noise /= weights;
     noise = noise * (rainyStrength * 1.0 + porosity * 0.1) + (rainyStrength * 0.4 - porosity * 0.1);
-    #ifdef LABPBR_F0
-        metalness = step(229.5 / 255.0, metalness);
-    #endif
 
-    return (1.0 - metalness) * clamp(normalDir * 10.0 - 0.1, 0.0, 1.0) * outdoor * clamp(noise, 0.0, 1.0);
+    return clamp(normalDir * 10.0 - 0.1, 0.0, 1.0) * outdoor * clamp(noise, 0.0, 1.0);
 }
 
 /***************************************************************************

@@ -74,9 +74,9 @@ void main() {
         }
         else {
             #if RAIN_PUDDLE == 1
-                wetStrength = (1.0 - rawData.metalness) * clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
+                wetStrength = clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
             #elif RAIN_PUDDLE == 2
-                wetStrength = groundWetStrength(mcPos, worldNormal.y, rawData.metalness, 0.0, outdoor);
+                wetStrength = groundWetStrength(mcPos, worldNormal.y, 0.0, outdoor);
             #endif
         }
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;

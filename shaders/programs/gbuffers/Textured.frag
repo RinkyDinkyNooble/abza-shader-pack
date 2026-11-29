@@ -358,9 +358,9 @@ void main() {
                 vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
                 #if RAIN_PUDDLE == 0 || !defined USE_RAIN_PUDDLE
                 #elif RAIN_PUDDLE == 1
-                    wetStrength = (1.0 - rawData.metalness) * clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
+                    wetStrength = clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
                 #elif RAIN_PUDDLE == 2
-                    wetStrength = groundWetStrength(mcPos, worldNormal.y, rawData.metalness, porosity, outdoor);
+                    wetStrength = groundWetStrength(mcPos, worldNormal.y, porosity, outdoor);
                 #endif
                 rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
 

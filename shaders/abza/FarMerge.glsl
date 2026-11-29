@@ -131,9 +131,9 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         float wetStrength = 0.0;
         float outdoor = clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0);
         #if RAIN_PUDDLE == 1
-            wetStrength = (1.0 - rawData.metalness) * clamp(far.worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
+            wetStrength = clamp(far.worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
         #elif RAIN_PUDDLE == 2
-            wetStrength = groundWetStrength(mcPos, far.worldNormal.y, rawData.metalness, 0.0, outdoor);
+            wetStrength = groundWetStrength(mcPos, far.worldNormal.y, 0.0, outdoor);
         #endif
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
     }
@@ -196,9 +196,9 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
             }
             else {
                 #if RAIN_PUDDLE == 1
-                    wetStrength = (1.0 - rawData.metalness) * clamp(n.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
+                    wetStrength = clamp(n.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
                 #elif RAIN_PUDDLE == 2
-                    wetStrength = groundWetStrength(mcPos, n.y, rawData.metalness, 0.0, outdoor);
+                    wetStrength = groundWetStrength(mcPos, n.y, 0.0, outdoor);
                 #endif
             }
             rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;

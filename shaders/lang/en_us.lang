@@ -744,7 +744,7 @@ option.SHADOW_DISTORTION_FIX.comment=Performance impact: §aLow. Fixes some shad
 
 option.ABZA_SHADER=ABZA Shader version
 option.ABZA_SHADER.comment=ABZA Shader, a fork of Sundial Lite by GeForceLegend, made for the ABZA modpack and the Shaders Companion mod. GPL-3.0.
-value.ABZA_SHADER.v3_0_1=3.0.1
+value.ABZA_SHADER.v3_0_2=3.0.2
 option.entityShadowDistanceMul=Entity shadow distance
 option.entityShadowDistanceMul.comment=How far entities cast shadows, as a share of the shadow distance (0.5 at 80 blocks is 40 blocks). Lower is faster in crowds
 option.SHADOW_ENTITIES=Entity shadows

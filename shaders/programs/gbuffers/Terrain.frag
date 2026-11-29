@@ -197,9 +197,9 @@ void main() {
         }
         else {
             #if RAIN_PUDDLE == 1
-                wetStrength = (1.0 - rawData.metalness) * clamp(worldGeoNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
+                wetStrength = clamp(worldGeoNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
             #elif RAIN_PUDDLE == 2
-                wetStrength = groundWetStrength(worldPos, worldGeoNormal.y, rawData.metalness, porosity, outdoor);
+                wetStrength = groundWetStrength(worldPos, worldGeoNormal.y, porosity, outdoor);
             #endif
         }
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
