@@ -2,6 +2,10 @@
 
 ABZA Shader is based on Sundial Lite v1.2.0 by GeForceLegend (GPL-3.0). This file lists every change, newest first.
 
+## 3.0.3 (2026-12-01)
+
+- Enchantment glint on Minecraft 26.3 (Shaders Companion's version for it, with Iris) shows at its usual strength. Minecraft 26.3 draws glint in a new way, and it came out at about half strength. Nothing changes on other versions.
+
 ## 3.0.2 (2026-11-29)
 
 - Rain puddles now form on metal blocks too. With Shaders Companion's Auto-PBR Material Engine on, blocks it gives a metal look (many decorative modded blocks among them) stayed dry in the rain while the grass beside them got puddles. Resource packs' metal blocks take puddles too.

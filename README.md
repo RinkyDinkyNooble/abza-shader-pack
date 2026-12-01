@@ -12,7 +12,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Forge | 47 |
 | Oculus | 1.8.0, with Embeddium |
 | Distant Horizons | Optional, tested with 3.3.2 |
-| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.0.0: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine |
+| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.0.0: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) come with this pack |
 
 ## Presets
 

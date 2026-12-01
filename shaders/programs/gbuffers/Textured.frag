@@ -36,6 +36,9 @@ noperspective in vec4 coordRange;
 #ifdef END_PORTAL
     uniform int blockEntityId;
 #endif
+#ifdef IRIS_INLINE_GLINT
+    uniform float glintAlpha;
+#endif
 
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
@@ -425,7 +428,8 @@ void main() {
         }
         #ifdef IRIS_INLINE_GLINT
             if (mc_hasGlint()) {
-                vec3 glint = mc_sampleGlint();
+                // The glint texture without the game's glint strength, as gbuffers_armor_glint draws it
+                vec3 glint = mc_sampleGlint() / max(glintAlpha, 1e-3);
                 rawData.albedo.rgb += glint * glint; // this is the specific blending glint uses
             }
         #endif
