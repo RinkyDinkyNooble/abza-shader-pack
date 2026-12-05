@@ -50,6 +50,7 @@ in vec2 texcoord;
     #include "/abza/FarShadow.glsl"
 #endif
 #include "/abza/WaterBehind.glsl"
+#include "/abza/LiquidFog.glsl"
 
 #ifdef ABZA_PLANET_FOG
     #include "/abza/Fog.glsl"
@@ -116,6 +117,10 @@ void main() {
     vec3 waterWorldDir = worldPos * worldDistanceInv;
 
     float waterViewDepthNoLimit = length(waterViewPos);
+    int abzaEyeSlot = 0;
+    #ifdef COMPANION_FLUIDS
+        abzaEyeSlot = abzaEyeLiquidSlot();
+    #endif
 
     /********************************************************** Water Refraction **********************************************************/
 
@@ -188,6 +193,18 @@ void main() {
             solidDepth -= float(solidDepth > 1.0);
         #endif
         waterDistance = mix(waterDistance, 114514.0, step(0.999999, solidDepth));
+        #ifdef COMPANION_FLUIDS
+            int behindSlot = abzaBehindLiquidSlot(texel);
+            if (abzaEyeSlot > 0) {
+                if (behindSlot != abzaEyeSlot) {
+                    solidColor.rgb = abzaLiquidFogTotal(solidColor.rgb, abzaLiquid(abzaEyeSlot), waterDistance, skyColorUp, eyeBrightnessSmooth.y / 240.0);
+                }
+            }
+            else if (isTargetWater && behindSlot > 0) {
+                solidColor.rgb = abzaLiquidFogTotal(solidColor.rgb, abzaLiquid(behindSlot), waterDistance, skyColorUp, gbufferData.lightmap.y);
+            }
+            else
+        #endif
         if (isEyeInWater == 1 ^^ isTargetWater) {
             solidColor.rgb = waterFogTotal(solidColor.rgb, worldDir, skyColorUp, waterDistance, gbufferData.lightmap.y);
         }
@@ -300,6 +317,12 @@ void main() {
 
     waterDepth -= float(waterDepth > 1.0);
     float waterViewDepth = mix(waterViewDepthNoLimit, 114514.0, step(0.999999, waterDepth));
+    #ifdef COMPANION_FLUIDS
+        if (abzaEyeSlot > 0) {
+            solidColor.rgb = abzaLiquidFogTotal(solidColor.rgb, abzaLiquid(abzaEyeSlot), waterViewDepth, skyColorUp, eyeBrightnessSmooth.y / 240.0);
+        }
+        else
+    #endif
     if (isEyeInWater == 0) {
         #ifdef NETHER
             solidColor.rgb *= vec3(netherFogAbsorption(waterViewDepth));
@@ -359,9 +382,11 @@ void main() {
                     #endif
                     volumetricLight = abzaVolumetricLight(waterWorldDir, marchLength, bayer64Temporal(gl_FragCoord.xy));
                 }
-                solidColor.rgb = solidColor.rgb * volumetricLight.a + volumetricLight.rgb;
+                if (abzaEyeSlot == 0) {
+                    solidColor.rgb = solidColor.rgb * volumetricLight.a + volumetricLight.rgb;
+                }
             #else
-            if (isEyeInWater < 2) {
+            if (isEyeInWater < 2 && abzaEyeSlot == 0) {
                 float basicWeight = 1.0;
                 vec3 absorptionBeta = vec3(blindnessFactor + 0.003);
                 float LdotV = dot(waterWorldDir, shadowDirection);

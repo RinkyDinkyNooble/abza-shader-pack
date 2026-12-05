@@ -1,17 +1,18 @@
 //
 //  ABZA Shader: water behind another translucent surface (glass in front of the sea). The translucent gbuffer keeps
-//  the nearest translucent fragment only, so gbuffers_water also writes each water fragment's distance to colortex15,
-//  which other translucents leave unchanged (alpha 0 with the blend mode in shaders.properties)
+//  the nearest translucent fragment only, so gbuffers_water also writes each water fragment's distance, sky light and
+//  modded liquid slot (abza/Fluids.glsl, 0 for water) to colortex15, which other translucents leave unchanged (alpha 0
+//  with the blend mode in shaders.properties)
 //
 
 /*
-const int colortex15Format = RG16F;
+const int colortex15Format = RGBA16F;
 */
 const vec4 colortex15ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
 
 #ifdef ABZA_WATER_BEHIND_WRITE
-    vec4 abzaWaterBehindData(vec3 viewPos, float skyLight, bool isWater) {
-        return vec4(length(viewPos), skyLight, 0.0, float(isWater));
+    vec4 abzaWaterBehindData(vec3 viewPos, float skyLight, bool isWater, int liquidSlot) {
+        return vec4(length(viewPos), skyLight, float(liquidSlot), float(isWater));
     }
 #else
     #include "/abza/WaterSurface.glsl"

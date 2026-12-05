@@ -11,8 +11,9 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Minecraft | 1.20.1 |
 | Forge | 47 |
 | Oculus | 1.8.0, with Embeddium |
+| OptiFine | Not supported: the light shafts, reflections and far terrain need Iris's custom images and storage buffers, which OptiFine doesn't have |
 | Distant Horizons | Optional, tested with 3.3.2 |
-| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.0.0: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) come with this pack |
+| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.1.0: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine, modded liquids and drops on the screen. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) come with ABZA Shader 3.0.3 |
 
 ## Presets
 
@@ -22,10 +23,10 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 |---|---|
 | Low | Realistic clouds with the high cloud layer, sharp shadows from a 1024-pixel map (your own shadow, not mobs'); no reflections, ambient occlusion, light shafts, fog or puddles |
 | Medium | Low plus ambient occlusion, light shafts and volumetric fog, underwater caustics, rain puddles and ripples, 2x texture filtering |
-| High (default) | Medium plus reflections, soft, contact, coloured and cloud shadows and a 2048-pixel shadow map |
+| High (default) | Medium plus reflections, soft, contact, coloured and cloud shadows and a 2048-pixel shadow map; with Shaders Companion, modded liquids |
 | Ultra | High plus depth of field, mob shadows, a 4096-pixel shadow map and 4x texture filtering; with Shaders Companion, its mirror view |
 | ABZA | High with "ABZA modpack" on |
-| Max | Only in Shaders Companion's copy of the pack: Ultra plus the Auto-PBR Material Engine, four mirror planes and every pixel tracing its own rough reflection |
+| Max | Only in Shaders Companion's copy of the pack: Ultra plus the Auto-PBR Material Engine, four mirror planes, every pixel tracing its own rough reflection, and drops on the screen |
 
 ## Gallery
 
@@ -51,6 +52,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 - **Shading where blocks meet:** crease shading on top of screen-space ambient occlusion, and vanilla's block corner shading. Ambient occlusion and ray-traced bounce light each have a switch (Lighting).
 - **Steady rough reflections:** reflections on rough metal, polished stone and wet ground are averaged over frames, so they don't crawl with grain while you walk; "Rough reflection rays" (Reflections) traces them on part of the screen each frame.
 - **With Shaders Companion:** with the [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) mod installed, water and stained or tinted glass work as mirrors (up to four at once) that show yourself, the mobs and buildings behind you and Distant Horizons' far terrain, with the pack's own light and shadows. Other shiny surfaces reflect what is off screen, lamps' glow included. Ambient occlusion comes from the mod's copy of the blocks around you, so it doesn't change with the view; the Auto-PBR Material Engine gives blocks and items without PBR maps their material; held items can reflect the world; in rain the ground under glass roofs stays dry. Without the mod, reflections show what is on screen. The mod installs its own copy of this pack as `ABZA Shader.zip` with these options on and a Max preset; in this download they are off (Shaders Companion screen). Indoors, reflections nothing can reach show the room's own light instead of black.
+- **Lava and liquids:** "Molten lava" turns lava into dark crust plates drifting on glowing cracks, and "Drops on the screen" leaves drops of water or lava on the screen when you come out (both off by default). With Shaders Companion, modded liquids get their own colour, waves and fog inside them, near and in the far terrain, and any liquid's drops take its look and slide, smear and fly off as you move.
 - **Thin glass:** glass bends what is behind it only by its surface detail, like a window pane, so a room seen through a window stays in place ("Thin glass", Water and glass).
 - **Sunshine sheen:** a soft sunlit highlight on ground and grass, plants that glow when lit from behind, and darker shade.
 - **Speed:** clouds and light shafts are computed at half resolution and smoothed over frames, reflections reuse the clouds already on screen, and Umbra skips its shadow pass. Costly settings go much lower than in Sundial, with separate switches for entity, player and block-entity shadows.
@@ -71,7 +73,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 ## Credits and licence
 
 - **Sundial Lite** is made by GeForceLegend and released under the GNU General Public License v3.0 ([GitHub](https://github.com/GeForceLegend/Sundial-Lite), [Modrinth](https://modrinth.com/shader/sundial-lite), [CurseForge](https://www.curseforge.com/minecraft/shaders/sundial-lite)). ABZA Shader is an independent fork, not affiliated with or endorsed by GeForceLegend, released under the same licence.
-- Sundial's own readme and changelog are included as `Sundial-Readme.md` and `Sundial-Changelog.md`. Code Sundial includes from others keeps its original notices in the files.
+- Sundial's own readme and changelog are included as `Sundial-Readme.md` and `Sundial-Changelog.md`. They describe Sundial Lite itself: its supported versions, OptiFine among them, are not ABZA Shader's (see the requirements above). Code Sundial includes from others keeps its original notices in the files.
 
 ## Files
 

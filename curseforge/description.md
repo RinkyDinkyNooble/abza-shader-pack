@@ -81,6 +81,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 *   **Shading where blocks meet:** crease shading on top of screen-space ambient occlusion, and vanilla's block corner shading. Ambient occlusion and ray-traced bounce light each have a switch (Lighting).
 *   **Sunshine sheen:** a soft sunlit highlight on ground and grass, plants that glow when lit from behind, and darker shade.
 *   **Speed:** clouds and light shafts are computed at half resolution and smoothed over frames, reflections reuse the clouds already on screen, and Umbra skips its shadow pass. Costly settings go much lower than in Sundial, with separate switches for entity, player and block-entity shadows.
+*   **Lava and liquids:** "Molten lava" turns lava into dark crust plates drifting on glowing cracks, and "Drops on the screen" leaves drops of water or lava on the screen when you come out (both off by default, Lava and liquids screen).
 *   **Steady reflections:** reflections on rough surfaces (metal, polished stone, wet ground) are averaged over frames, so they don't crawl with grain while you walk, and metals keep their texture in them.
 *   **A clear menu:** the main page holds the presets and the screens, each screen shows its common options first and the rest under Advanced, and every option's description starts with what it costs (Low, Medium, Heavy or EXTREME).
 *   **Mod fixes:** no ghost rings when aiming TaCZ optics, no mirror glare on held glass, and Distant Horizons blocks glow by their light level.
@@ -120,14 +121,14 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 <tr><th align="left">Requirement</th><th align="left">Version</th></tr>
 <tr><td><strong>Oculus</strong></td><td>1.8.0, with Embeddium</td></tr>
 <tr><td><strong>Distant Horizons</strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, tested with 3.3.2</td></tr>
-<tr><td><strong><a href="https://www.curseforge.com/minecraft/mc-mods/shaders-companion">Shaders Companion</a></strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, 3.0.0</td></tr>
+<tr><td><strong><a href="https://www.curseforge.com/minecraft/mc-mods/shaders-companion">Shaders Companion</a></strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, 3.0.0; 3.1.0 for modded liquids</td></tr>
 </table>
 
 ***
 
 ## With Shaders Companion
 
-The [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) mod gives this pack what a shader pack can't see on its own: <span style="color:#2dc26b"><strong>far terrain</strong></span> past your render distance, lit and shadowed by this pack, <span style="color:#2dc26b"><strong>real mirrors</strong></span> in water and glass, up to four at once, reflections of what is behind you, ambient occlusion that doesn't change as you turn, the Auto-PBR Material Engine and more. The mod installs its own copy of this pack with those options and a Max preset; in this download they are off. Its page has the details.
+The [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) mod gives this pack what a shader pack can't see on its own: <span style="color:#2dc26b"><strong>far terrain</strong></span> past your render distance, lit and shadowed by this pack, <span style="color:#2dc26b"><strong>real mirrors</strong></span> in water and glass, up to four at once, reflections of what is behind you, ambient occlusion that doesn't change as you turn, the Auto-PBR Material Engine, <span style="color:#2dc26b"><strong>modded liquids</strong></span> in their own colour with fog inside them, drops on the screen that slide and fly off as you move, and more. The mod installs its own copy of this pack with those options and a Max preset; in this download they are off. Its page has the details.
 
 ***
 

@@ -26,6 +26,10 @@ layout(rgba16) uniform writeonly image2D colorimg2;
 #ifdef ABZA_FAR_TERRAIN
     #include "/abza/FarMerge.glsl"
 #endif
+#if defined ABZA_FAR_TRANSLUCENT_PASS && defined COMPANION_FLUIDS
+    // The depth fog behind a modded liquid drawn as water takes its colour (abza/LiquidFog.glsl reads the slot)
+    layout(rgba16f) uniform writeonly image2D colorimg15;
+#endif
 
 void main() {
     #ifdef ABZA_FAR_TERRAIN
@@ -35,7 +39,8 @@ void main() {
         }
         vec4 data0, data1, data2;
         #ifdef ABZA_FAR_TRANSLUCENT_PASS
-            bool found = abzaFarTranslucent(texel, data0, data1, data2);
+            int waterSlot;
+            bool found = abzaFarTranslucent(texel, data0, data1, data2, waterSlot);
         #else
             bool found = abzaFarSolid(texel, data0, data1, data2);
         #endif
@@ -45,6 +50,11 @@ void main() {
         imageStore(colorimg0, texel, data0);
         imageStore(colorimg1, texel, data1);
         imageStore(colorimg2, texel, data2);
+        #if defined ABZA_FAR_TRANSLUCENT_PASS && defined COMPANION_FLUIDS
+            if (waterSlot > 0) {
+                imageStore(colorimg15, texel, vec4(0.0, 0.0, float(waterSlot), 0.0));
+            }
+        #endif
         #ifdef NAN_DEBUG_VIEW
             // The bits of dh_terrain and dh_water, which never draw while the far terrain does
             if (abzaNanBad(data0) || abzaNanBad(data1) || abzaNanBad(data2)) {

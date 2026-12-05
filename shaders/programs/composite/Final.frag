@@ -29,6 +29,12 @@ in vec2 texcoord;
 
 #include "/libs/Uniform.glsl"
 #include "/abza/LatticeDebug.glsl"
+#ifndef SETTINGS
+    #include "/settings/GlobalSettings.glsl"
+#endif
+#ifdef LENS_DROPS
+    #include "/abza/LensDrops.glsl"
+#endif
 
 // Copyright (C) 2025 Advanced Micro Devices, Inc.
 //
@@ -118,6 +124,9 @@ void main() {
     #ifdef FINAL_SHARPENING
         vec2 pixelSize = 1.0 / vec2(textureSize(colortex0, 0));
         color = FidelityFX_RCAS(colortex0, texcoord, color, pixelSize);
+    #endif
+    #ifdef LENS_DROPS
+        color = abzaLensDrops(color, texcoord);
     #endif
     #if LATTICE_DEBUG_VIEW > 0
         color = abzaLatticeDebug(color, texcoord);

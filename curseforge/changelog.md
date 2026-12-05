@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.1.0 (2026-12-05)
+
+- New "Lava and liquids" screen.
+- **Molten lava** (off by default): lava as dark crust plates drifting on glowing cracks in the colours of its heat, with options for its temperature, crust, flow speed and tint.
+- **Drops on the screen** (off by default): after you leave water or lava, drops cling to the screen, slide down and dry. With [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) 3.1.0, any liquid's drops take its colour and thickness, and they slide, smear, leave drying trails and fly off as you turn, move and shake the view. On in the mod's Max preset.
+- **Modded liquids** (with Shaders Companion 3.1.0): each modded liquid gets its own colour, waves and gloss, its own fog while you are inside it, and the same look past your render distance in the mod's far terrain. Each liquid can be changed in `config/shaderscompanion/fluids.txt`. On from the High preset up in the mod's copy of the pack.
+- In this download, drops on the screen and modded liquids are off in every preset, like the other Shaders Companion options.
+
 ## 3.0.3 (2026-12-01)
 
 - Enchantment glint on Minecraft 26.3 (Shaders Companion's version for it, with Iris) shows at its usual strength. Minecraft 26.3 draws glint in a new way, and it came out at about half strength. Nothing changes on other versions.

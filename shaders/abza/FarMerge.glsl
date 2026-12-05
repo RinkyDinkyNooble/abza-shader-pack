@@ -3,10 +3,13 @@
 //  programs/gbuffers/TerrainDH.frag writes Distant Horizons' terrain, the translucent layer (water, glass, ice) as
 //  programs/gbuffers/WaterDH.frag writes its water, without material classes (as Distant Horizons' terrain). Needs
 //  libs/GbufferData.glsl and libs/Common.glsl; the translucent layer also libs/Water.glsl and abza/WaterWaves.glsl.
+//  Liquids look as the gbuffers draw them (abza/Fluids.glsl), without their texture's pattern.
 //
 
 #ifndef ABZA_FAR_MERGE_GLSL
 #define ABZA_FAR_MERGE_GLSL
+
+#include "/abza/Fluids.glsl"
 
 uniform sampler2D scFarAlbedo;
 uniform sampler2D scFarData;
@@ -127,6 +130,30 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         rawData.porosity = (commonPorosity & 0x0800) != 0 ? 0.5 : 0.75;
     }
 
+    // Molten lava and modded liquids drawn opaque (thick ones), as abzaLiquidSurface draws them near: the molten
+    // pattern runs on from the chunk terrain in the same world frame
+    float heatK;
+    vec3 tint;
+    float time;
+    float crust;
+    if (abzaMoltenLiquid(material, heatK, tint, time, crust)) {
+        mat3 frame = abzaLiquidFrame(far.worldNormal);
+        vec2 p = vec2(dot(mcPos, frame[0]), dot(mcPos, frame[1]));
+        float footprint = noiseCells / 16.0;
+        AbzaMolten molten = abzaMoltenLook(p, abzaLiquidLevel(far.worldNormal), time, heatK, tint, crust, 0.5, footprint);
+        rawData.albedo.rgb = molten.albedo;
+        rawData.emissive = molten.emissive;
+        rawData.smoothness = molten.smoothness;
+        rawData.normal = mat3(gbufferModelView) * normalize(frame[2] - frame[0] * molten.slope.x - frame[1] * molten.slope.y);
+    }
+    #ifdef COMPANION_FLUIDS
+        else if (abzaLiquidSlotOf(material) > 0 && abzaFluidsReady()) {
+            AbzaLiquid liquid = abzaLiquid(abzaLiquidSlotOf(material));
+            rawData.smoothness = liquid.look == ABZA_FLUID_LOOK_MOLTEN ? 0.0 : 0.8;
+            rawData.emissive = max(rawData.emissive, liquid.look == ABZA_FLUID_LOOK_MOLTEN ? max(liquid.glow, 0.8) : liquid.glow * 0.8);
+        }
+    #endif
+
     if (rainyStrength > 0.0 && far.emission < 0.5) {
         float wetStrength = 0.0;
         float outdoor = clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0);
@@ -144,11 +171,13 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
 
 #ifdef ABZA_FAR_TRANSLUCENT_PASS
     // The far translucent layer's texel (the nearest water, glass or ice in front of the opaque layer) in the pack's
-    // gbuffer format; false where it holds no surface
-    bool abzaFarTranslucent(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
+    // gbuffer format, and the slot of a modded liquid drawn as water there (0 for any other surface, for colortex15 as
+    // gbuffers_water writes it); false where it holds no surface
+    bool abzaFarTranslucent(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2, out int waterSlot) {
         data0 = vec4(0.0);
         data1 = vec4(0.0);
         data2 = vec4(0.0);
+        waterSlot = 0;
         float depth = texelFetch(scFarDepth, texel, 0).g;
         if (depth >= 1.0) {
             return false;
@@ -158,11 +187,21 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
         int material = far.material;
         bool water = material == 8192;
+        #ifdef COMPANION_FLUIDS
+            // A modded liquid that looks like water (Water.frag's rule): water in its own colour
+            int liquidSlot = abzaLiquidSlotOf(material);
+            if (liquidSlot > 0 && abzaFluidsReady() && abzaLiquid(liquidSlot).look == ABZA_FLUID_LOOK_WATER) {
+                water = true;
+                waterSlot = liquidSlot;
+                far.albedo.rgb = pow(clamp(abzaLiquid(liquidSlot).tint, 0.0, 1.0), vec3(1.0 / 2.2));
+            }
+        #endif
 
         // WaterDH.vert's tangent frame from the face's normal. Water's side faces (the far terrain's one-block steps
-        // between detail levels, waterfalls) are shaded as its surface, so a step doesn't show as a dark line
+        // between detail levels, waterfalls) are shaded as its surface, so a step doesn't show as a dark line; a modded
+        // liquid's falls stay upright, as the chunk terrain draws them
         vec3 n = far.worldNormal;
-        if (water && abs(n.y) < 0.5) {
+        if (material == 8192 && abs(n.y) < 0.5) {
             n = vec3(0.0, 1.0, 0.0);
         }
         mat3 tbnMatrix = mat3(

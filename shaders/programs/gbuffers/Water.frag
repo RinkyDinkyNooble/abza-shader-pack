@@ -43,6 +43,8 @@ flat in int materialID;
 #include "/abza/WaterBehind.glsl"
 #include "/abza/RainCover.glsl"
 #include "/abza/MaterialClass.glsl"
+#define ABZA_LIQUID_SURFACES
+#include "/abza/Fluids.glsl"
 
 #ifdef PHYSICS_OCEAN
     in vec3 physics_localPosition;
@@ -74,6 +76,12 @@ void main() {
     rawData.porosity = 0.0;
     rawData.emissive = 0.0;
     rawData.materialID = MAT_DEFAULT + MAT_WATER * float(materialID == 8192 || materialID == 8194);
+    int liquidSlot = abzaLiquidSlotOf(materialID);
+    #ifdef COMPANION_FLUIDS
+        if (liquidSlot > 0 && abzaFluidsReady() && abzaLiquid(liquidSlot).look == ABZA_FLUID_LOOK_WATER) {
+            rawData.materialID = MAT_WATER;
+        }
+    #endif
     rawData.parallaxOffset = 0.0;
     rawData.depth = 0.0;
 
@@ -110,6 +118,10 @@ void main() {
     vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
     vec3 worldGeoNormal = mat3(gbufferModelViewInverse) * rawData.geoNormal;
     rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, mcPos, worldGeoNormal);
+    vec4 liquidNormal = vec4(0.0, 0.0, 1.0, 0.0);
+    if (liquidSlot > 0 && rawData.materialID != MAT_WATER) {
+        liquidNormal = abzaLiquidSurface(rawData, materialID, mcPos, mat3(gbufferModelViewInverse) * tbnMatrix, texcoord);
+    }
     if (rainyStrength > 0.0) {
         float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), mcPos, worldGeoNormal);
         if (rawData.materialID == MAT_WATER) {
@@ -157,6 +169,7 @@ void main() {
                 rawData.albedo.rgb = color.rgb;
                 vec3 tangentDir = viewPos.xyz * tbnMatrix;
                 rawData.normal = abzaWaterSurfaceWave(mcPos / 32.0, tangentDir, waveFootprint);
+                abzaLiquidWater(rawData, liquidSlot);
                 rawData.smoothness = 1.0;
                 rawData.metalness = 0.0;
                 rawData.porosity = 0.0;
@@ -176,6 +189,9 @@ void main() {
             #else
                 rawData.normal = vec3(0.0, 0.0, 1.0);
             #endif
+            if (liquidNormal.w > 0.5) {
+                rawData.normal = liquidNormal.xyz;
+            }
         }
 
         vec3 rippleNormal = vec3(0.0, 0.0, 1.0);
@@ -208,7 +224,7 @@ void main() {
     #endif
 
     packUpGbufferDataSolid(rawData, gbufferData0, gbufferData1, gbufferData2);
-    abzaWaterBehind = abzaWaterBehindData(viewPos, rawData.lightmap.y, rawData.materialID == MAT_WATER);
+    abzaWaterBehind = abzaWaterBehindData(viewPos, rawData.lightmap.y, rawData.materialID == MAT_WATER, rawData.materialID == MAT_WATER ? liquidSlot : 0);
 }
 
 /* RENDERTARGETS: 0,1,2,15 */

@@ -2,7 +2,7 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v3_0_3 // [v3_0_3]
+#define ABZA_SHADER v3_1_0 // [v3_1_0]
 
 // Shadow filtering
     #define SHADOW_EDGE_SOFTNESS 0.5 // [0.25 0.5 0.75 1.0 1.5 2.0]
@@ -34,6 +34,24 @@
 // Water
     // #define WATER_WAVE_FILTER
     // #define TRANSLUCENT_LIGHT_DITHER
+
+// Liquids: lava's molten look (abza/Fluids.glsl), modded liquids from Shaders Companion's fluid table, drops on the lens
+    // #define LAVA_LOOK
+    #define LAVA_HEAT 1250.0 // [900.0 1000.0 1100.0 1200.0 1250.0 1300.0 1400.0 1500.0 1600.0 1800.0 2000.0 2400.0]
+    #define LAVA_CRUST 0.5 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
+    #define LAVA_FLOW_SPEED 1.0 // [0.0 0.25 0.5 0.75 1.0 1.5 2.0 3.0]
+    #define LAVA_TINT_R 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0]
+    #define LAVA_TINT_G 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0]
+    #define LAVA_TINT_B 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.2 1.4 1.6 1.8 2.0]
+    // #define COMPANION_FLUIDS
+    // #define LENS_DROPS
+    #define LENS_DROPS_AMOUNT 1.0 // [0.25 0.5 0.75 1.0 1.5 2.0]
+    #define LENS_DROPS_SIZE 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0]
+    #ifdef LAVA_LOOK
+        #define ABZA_LAVA_FOG_COLOR (vec3(1.0, 0.05, 0.0) * vec3(LAVA_TINT_R, LAVA_TINT_G, LAVA_TINT_B))
+    #else
+        #define ABZA_LAVA_FOG_COLOR vec3(1.0, 0.05, 0.0)
+    #endif
 
 // Glass
     #define THIN_GLASS_REFRACTION

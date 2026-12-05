@@ -40,6 +40,8 @@ flat in int material;
 #include "/abza/Ores.glsl"
 #include "/abza/RainCover.glsl"
 #include "/abza/MaterialClass.glsl"
+#define ABZA_LIQUID_SURFACES
+#include "/abza/Fluids.glsl"
 
 void main() {
     GbufferData rawData;
@@ -154,6 +156,10 @@ void main() {
             abzaOreGlow(rawData, color, material);
         }
     #endif
+    vec4 liquidNormal = vec4(0.0, 0.0, 1.0, 0.0);
+    if (material == 8195 || abzaLiquidSlotOf(material) > 0) {
+        liquidNormal = abzaLiquidSurface(rawData, material, viewToWorldPos(viewPos) + cameraPosition, mat3(gbufferModelViewInverse) * tbnMatrix, texcoord);
+    }
     bool isCauldronWater = material == 8192;
     #if MC_VERSION >= 260100
         isCauldronWater = false;
@@ -183,7 +189,7 @@ void main() {
     float viewDepthInv = inversesqrt(dot(viewPos, viewPos));
     vec3 worldPos = viewToWorldPos(viewPos) + cameraPosition;
     rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, worldPos, mat3(gbufferModelViewInverse) * tbnMatrix[2]);
-    if (rainyStrength > 0.0 && material != 8195 && rawData.materialID != MAT_GRASS) {
+    if (rainyStrength > 0.0 && material != 8195 && liquidNormal.w < 0.5 && rawData.materialID != MAT_GRASS) {
         float porosity = rawData.porosity * 255.0 / 64.0;
         porosity *= step(porosity, 1.0);
         float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), worldPos, mat3(gbufferModelViewInverse) * tbnMatrix[2]);
@@ -269,6 +275,9 @@ void main() {
                 rawData.normal = vec3(0.0, 0.0, 1.0);
             #endif
             rawData.normal = mix(rawData.normal, rippleNormal, wetStrength);
+            if (liquidNormal.w > 0.5) {
+                rawData.normal = liquidNormal.xyz;
+            }
         }
         rawData.normal = normalize(tbnMatrix * rawData.normal);
 

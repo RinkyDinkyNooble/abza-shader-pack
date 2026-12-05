@@ -336,7 +336,7 @@ float lavaFogAbsorption(float lavaDepth) {
 }
 
 vec3 lavaFogScattering(float lavaDepth) {
-    return vec3(1.0, 0.05, 0.0) * LAVA_FOG_BRIGHTNESS * 10.0 * (1.0 - exp(-lavaDepth * lavaAbsorptionBeta));
+    return ABZA_LAVA_FOG_COLOR * LAVA_FOG_BRIGHTNESS * 10.0 * (1.0 - exp(-lavaDepth * lavaAbsorptionBeta));
 }
 
 vec3 lavaFogTotal(vec3 targetColor, float lavaDepth) {
