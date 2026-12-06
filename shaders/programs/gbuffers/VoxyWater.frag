@@ -69,7 +69,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
     if (blockId < -0.5) {
         #ifdef MOD_WATER_DETECTION
             if (dot(parameters.tinting.rgb, vec3(1.0)) < 2.999) {
-                materialID = MAT_WATER;
+                rawData.materialID = MAT_WATER;
             }
         #endif
         #ifdef MOD_LIGHT_DETECTION

@@ -16,7 +16,7 @@
 //  Gbuffer for stars and ignored sky overlay (skybasic)
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 gbufferData0;
 layout(location = 1) out vec4 starData;
@@ -27,7 +27,7 @@ flat in vec3 starColor;
 
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
-#include "/abza/Stars.glsl"
+#include "/abza/sky/Stars.glsl"
 
 void main() {
     float star = abzaStarFragment(starVertex);
@@ -43,4 +43,4 @@ void main() {
 
 #define ABZA_NAN_PASS 0
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData0) || abzaNanBad(starData)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

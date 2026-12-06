@@ -60,11 +60,11 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 <td align="center"><strong>Cinder</strong><br>The Eye Lands</td>
 </tr>
 <tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/distant-horizons.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/distant-horizons.gif" alt="Distant Horizons terrain at night" width="400"></a></td>
+<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg" alt="The player and mobs reflected in dark glass, with Shaders Companion" width="400"></a></td>
 <td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif" alt="Aiming a TaCZ optic" width="400"></a></td>
 </tr>
 <tr>
-<td align="center"><strong>Distant Horizons</strong><br>Far terrain at night</td>
+<td align="center"><strong>With Shaders Companion</strong><br>You and the mobs beside you in glass</td>
 <td align="center"><strong>TaCZ Optics</strong><br>Aiming without ghost rings</td>
 </tr>
 </table>
@@ -74,7 +74,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 ## What It Adds To Sundial Lite
 
 *   **Ad Astra's sky:** the sun, moon and planets Ad Astra draws are the visible ones, and the shader's light, shadows and light shafts come from that same sun. Water reflects the sun's square shape. Ad Astra's coloured stars keep their colours, and on airless worlds they stay visible by day.
-*   **Planet fog** in each biome's own fog colour, from the ground to the horizon, Distant Horizons terrain included.
+*   **Planet fog** in each biome's own fog colour, from the ground to the horizon, Shaders Companion's far terrain included.
 *   **Exposure modes** (Post processing > Exposure): Steady (the default) follows the time of day, the weather and the world, never where you look, and "Night lift" sets how much it brightens nights and caves; Metered (Sundial's own) follows the brightness on screen; Off keeps one exposure per world. Dark worlds stay dark in every mode.
 *   **Thin glass:** glass bends what is behind it only by its surface detail, like a window pane, so the room or street behind it stays in place at shallow angles ("Thin glass", Water and glass).
 *   **Glowing ores,** vanilla and modded: only the ore-coloured pixels glow.
@@ -84,7 +84,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 *   **Lava and liquids:** "Molten lava" turns lava into dark crust plates drifting on glowing cracks, and "Drops on the screen" leaves drops of water or lava on the screen when you come out (both off by default, Lava and liquids screen).
 *   **Steady reflections:** reflections on rough surfaces (metal, polished stone, wet ground) are averaged over frames, so they don't crawl with grain while you walk, and metals keep their texture in them.
 *   **A clear menu:** the main page holds the presets and the screens, each screen shows its common options first and the rest under Advanced, and every option's description starts with what it costs (Low, Medium, Heavy or EXTREME).
-*   **Mod fixes:** no ghost rings when aiming TaCZ optics, no mirror glare on held glass, and Distant Horizons blocks glow by their light level.
+*   **Mod fixes:** no ghost rings when aiming TaCZ optics and no mirror glare on held glass.
 
 ***
 
@@ -120,7 +120,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 <table>
 <tr><th align="left">Requirement</th><th align="left">Version</th></tr>
 <tr><td><strong>Oculus</strong></td><td>1.8.0, with Embeddium</td></tr>
-<tr><td><strong>Distant Horizons</strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, tested with 3.3.2</td></tr>
+<tr><td><strong>Distant Horizons</strong></td><td><span style="color:#e03e2d"><strong>Not supported</strong></span> from 4.0.0: Shaders Companion's far terrain replaces it</td></tr>
 <tr><td><strong><a href="https://www.curseforge.com/minecraft/mc-mods/shaders-companion">Shaders Companion</a></strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, 3.0.0; 3.1.0 for modded liquids</td></tr>
 </table>
 

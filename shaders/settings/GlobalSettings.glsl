@@ -130,7 +130,7 @@
     #endif
 #endif
 
-#if defined DISTANT_HORIZONS || defined VOXY
+#ifdef VOXY
     #define LOD
 #endif
 

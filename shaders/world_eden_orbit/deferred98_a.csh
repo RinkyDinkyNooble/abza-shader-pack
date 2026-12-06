@@ -5,4 +5,4 @@
 
 #define ABZA_FAR_TRANSLUCENT_PASS
 
-#include "/abza/FarMergePass.comp"
+#include "/abza/far/FarMergePass.comp"

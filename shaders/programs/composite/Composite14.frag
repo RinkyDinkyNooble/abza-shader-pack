@@ -16,7 +16,7 @@
 //  Post processing
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer0;
 
@@ -490,4 +490,4 @@ void main() {
 
 #define ABZA_NAN_PASS 26
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer0)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

@@ -16,7 +16,7 @@
 //  Voxy transparent data blit
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer0;
 layout(location = 1) out vec4 texBuffer1;
@@ -41,4 +41,4 @@ void main() {
 
 #define ABZA_NAN_PASS 8
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer0) || abzaNanBad(texBuffer1) || abzaNanBad(texBuffer2)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

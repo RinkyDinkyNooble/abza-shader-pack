@@ -6,4 +6,4 @@
 #define SHADOW_AND_SKY
 #define BASIC_LIGHT 3e-4
 
-#include "/abza/MirrorLightPass.frag"
+#include "/abza/reflections/MirrorLightPass.frag"

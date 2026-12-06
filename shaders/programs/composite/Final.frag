@@ -16,7 +16,7 @@
 //  Final sharpening
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 fragColor;
 
@@ -28,12 +28,12 @@ in vec2 texcoord;
 #define SHARPENING_LIMIT 0.18 // [0.0 0.02 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.32 0.34 0.36 0.38 0.4]
 
 #include "/libs/Uniform.glsl"
-#include "/abza/LatticeDebug.glsl"
+#include "/abza/lattice/LatticeDebug.glsl"
 #ifndef SETTINGS
     #include "/settings/GlobalSettings.glsl"
 #endif
 #ifdef LENS_DROPS
-    #include "/abza/LensDrops.glsl"
+    #include "/abza/liquids/LensDrops.glsl"
 #endif
 
 // Copyright (C) 2025 Advanced Micro Devices, Inc.
@@ -136,4 +136,4 @@ void main() {
 
 #define ABZA_NAN_PASS 27
 #define ABZA_NAN_OUTPUTS abzaNanBad(fragColor)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

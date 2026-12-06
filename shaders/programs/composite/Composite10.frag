@@ -16,7 +16,7 @@
 //  Bloom stage 1: generate mips; Motion blur stage 1: blur scaled with velocity; Average exposure and smooth center depth
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out vec4 texBuffer4;
@@ -35,7 +35,7 @@ in vec2 texcoord;
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
-#include "/abza/Exposure.glsl"
+#include "/abza/lighting/Exposure.glsl"
 
 const bool colortex3MipmapEnabled = true;
 
@@ -164,4 +164,4 @@ void main() {
 
 #define ABZA_NAN_PASS 22
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3) || abzaNanBad(texBuffer4) || abzaNanBad(texBuffer7)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

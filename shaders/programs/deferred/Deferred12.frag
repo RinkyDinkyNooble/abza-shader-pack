@@ -16,7 +16,7 @@
 //  Visibility bitmask things; Lighting that don't need to be calculated in visibility bitmask
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out vec4 texBuffer5;
@@ -40,10 +40,10 @@ in vec2 texcoord;
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/GI.glsl"
-#include "/abza/AO.glsl"
+#include "/abza/lighting/GI.glsl"
+#include "/abza/lighting/AO.glsl"
 #ifdef ABZA_LATTICE_AO
-    #include "/abza/Lattice.glsl"
+    #include "/abza/lattice/Lattice.glsl"
 #endif
 
 // https://graphics.stanford.edu/%7Eseander/bithacks.html#CountBitsSetParallel | license: public domain
@@ -244,7 +244,7 @@ vec3 Transform_Vz0Qz0(vec2 v, vec4 q)
     return vec3(v, 0.0) + 2.0 * (b * q.yxw);
 }
 
-#include "/abza/AOTrace.glsl"
+#include "/abza/lighting/AOTrace.glsl"
 
 vec4 screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord, float isOriginNotHand) {
     vec3 viewDir = -normalize(originViewPos);
@@ -493,7 +493,7 @@ void main() {
         #ifdef SHADOW_AND_SKY
             lightColor +=
                 skyLightStrength *
-                (skyColorUp * 0.8 + sunColor * 2.0 * ABZA_AMBIENT * SHADE_FILL * SUNLIGHT_BRIGHTNESS * (1.0 - (0.75 + 0.25 * float(CLOUD_TYPE != 2)) * weatherStrength)) *
+                abzaSkyFill(skyColorUp, sunColor, ABZA_AMBIENT * SHADE_FILL, weatherStrength) *
                 (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength);
         #endif
         lightColor *= (1.0 - occlusion);
@@ -528,4 +528,4 @@ void main() {
 
 #define ABZA_NAN_PASS 5
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3) || abzaNanBad(texBuffer5) || abzaNanBad(texBuffer10)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

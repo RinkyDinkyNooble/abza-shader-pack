@@ -16,7 +16,7 @@
 //  DoF stage 3: sample
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 
@@ -131,4 +131,4 @@ void main() {
 
 #define ABZA_NAN_PASS 20
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

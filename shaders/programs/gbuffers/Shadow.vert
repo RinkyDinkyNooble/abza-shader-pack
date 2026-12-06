@@ -47,7 +47,7 @@ out float distortFixValue;
 #include "/libs/PhysicsOcean.glsl"
 
 #define ABZA_VOXEL_WRITE
-#include "/abza/Voxels.glsl"
+#include "/abza/reflections/Voxels.glsl"
 
 const int shadowMapResolution = 2048; // [64 128 256 512 1024 2048 4096 8192 16384]
 const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;

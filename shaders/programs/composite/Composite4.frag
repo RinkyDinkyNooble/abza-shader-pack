@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 
@@ -32,7 +32,7 @@ in vec3 skyColorUp;
 #include "/libs/Atmosphere.glsl"
 #include "/libs/Cloud.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/HalfClouds.glsl"
+#include "/abza/sky/HalfClouds.glsl"
 
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.st);
@@ -125,4 +125,4 @@ void main() {
 
 #define ABZA_NAN_PASS 15
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 gbufferData4;
 
@@ -69,4 +69,4 @@ void main() {
 
 #define ABZA_NAN_PASS 9
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData4)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

@@ -16,7 +16,7 @@
 //  TAA stage 2: sample and blend; Moving previous exposure and smooth center depth to let colortex7 flipped without info lost
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out uint texBuffer6;
@@ -89,7 +89,7 @@ void resolverAABB(ivec2 texel, out vec3 avgColor, out vec3 variance, float varia
     variance = maxColor - minColor;
 }
 
-#include "/abza/TaaClip.glsl"
+#include "/abza/temporal/TaaClip.glsl"
 
 vec3 getCurrColorNeighborhood(ivec2 texel, vec3 currColor) {
     vec4 colorAccum = vec4(currColor, 1.0);
@@ -196,4 +196,4 @@ void main() {
 
 #define ABZA_NAN_PASS 21
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

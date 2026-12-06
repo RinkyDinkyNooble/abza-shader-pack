@@ -21,10 +21,13 @@
 #extension GL_ARB_shading_language_420pack : enable
 #extension GL_ARB_shader_image_load_store : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer0;
 layout(location = 1) out vec4 texBuffer4;
+
+// colortex4 (RGBA16F), read as an image
+layout(rgba16f) uniform readonly image2D colorimg4;
 
 in vec2 texcoord;
 
@@ -47,19 +50,19 @@ in vec2 texcoord;
 #include "/libs/Atmosphere.glsl"
 #include "/libs/Cloud.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/MetalTint.glsl"
-#include "/abza/Sky.glsl"
-#include "/abza/Reflections.glsl"
-#include "/abza/OffscreenReflections.glsl"
-#include "/abza/ReflectionRate.glsl"
-#include "/abza/ReflectionAccumulation.glsl"
+#include "/abza/reflections/MetalTint.glsl"
+#include "/abza/sky/Sky.glsl"
+#include "/abza/reflections/Reflections.glsl"
+#include "/abza/reflections/OffscreenReflections.glsl"
+#include "/abza/reflections/ReflectionRate.glsl"
+#include "/abza/reflections/ReflectionAccumulation.glsl"
 
 #ifdef ABZA_PLANET_FOG
-    #include "/abza/Fog.glsl"
+    #include "/abza/sky/Fog.glsl"
 #endif
 
 #ifdef ABZA_REFLECTED_HALF_RES_CLOUDS
-    #include "/abza/HalfClouds.glsl"
+    #include "/abza/sky/ScreenClouds.glsl"
 #endif
 
 #ifdef THE_END
@@ -218,10 +221,11 @@ vec4 reflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, float f
             int reflectionSteps = mirrorResult < 0 && !(ABZA_HELD_OFFSCREEN && gbufferData.materialID == MAT_HAND) ? SCREEN_SPACE_REFLECTION_STEP : 0;
             #if defined COMPANION_REFLECTIONS_ONLY && defined ABZA_COMPANION
                 // Every reflection from the mod's views: no screen-space steps while the mod's cube is there (held items
-                // keep theirs unless they trace the cube themselves). Rays from far terrain texels start outside the
-                // cube and the lattice, so they keep theirs too unless the mirror view answered them
+                // keep theirs unless they trace the cube themselves). Rays from far texels (the mod's far terrain or
+                // Voxy's) start outside the cube and the lattice, so they keep theirs too unless the mirror view
+                // answered them
                 bool farOrigin = false;
-                #ifdef ABZA_FAR_TERRAIN
+                #ifdef LOD
                     farOrigin = depth > 1.0;
                 #endif
                 if (abzaCompanionLinked() && gbufferData.materialID != MAT_HAND && !farOrigin) {
@@ -434,7 +438,7 @@ void main() {
         // Far surfaces the fog hides (heavy rain) reflect nothing
         bool farFogged = waterDepth > 1.0 && waterDepth < 2.0 && abzaFarFogHides(screenToViewPosLod(texcoord, waterDepth - 1.0));
     #endif
-    texBuffer0 = vec4(vec3(0.0), texelFetch(colortex4, texel, 0).w);
+    texBuffer0 = vec4(vec3(0.0), imageLoad(colorimg4, texel).w);
 
     vec4 reflectionColor = vec4(0.0);
     #ifdef REFLECTION
@@ -482,7 +486,7 @@ void main() {
             #endif
 
             #if ROUGH_REFLECTION_RATE > 1
-                // Rough and faint reflections: only some tiles trace them each frame, in turn (abza/ReflectionRate.glsl)
+                // Rough and faint reflections: only some tiles trace them each frame, in turn (abza/reflections/ReflectionRate.glsl)
                 bool leftToTracer = false;
                 if (reflectionStrength > 1e-5 && !translucentFront) {
                     float NdotV = clamp(dot(-normalize(screenToViewPos(texcoord, solidDepth)), gbufferData.normal), 0.0, 1.0);
@@ -511,7 +515,7 @@ void main() {
                 reflectionColor.rgb /= abzaMetalTint(gbufferData);
             }
             #ifdef REFLECTION
-                // Averaged with the rays of the frames before (abza/ReflectionAccumulation.glsl)
+                // Averaged with the rays of the frames before (abza/reflections/ReflectionAccumulation.glsl)
                 if (reflectionStrength > 1e-5 && !translucentFront) {
                     reflectionColor = abzaReflectionAccumulate(texel, gbufferData, solidDepth, reflectionColor);
                 }
@@ -529,4 +533,4 @@ void main() {
 
 #define ABZA_NAN_PASS 11
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer0) || abzaNanBad(texBuffer4)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

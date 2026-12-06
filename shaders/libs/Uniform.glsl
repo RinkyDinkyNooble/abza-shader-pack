@@ -73,17 +73,6 @@ uniform mat4 gbufferPreviousProjection;
     uniform vec2 taaOffset;
 #endif
 
-#ifdef DISTANT_HORIZONS
-    uniform sampler2D dhDepthTex0;
-    uniform sampler2D dhDepthTex1;
-
-    uniform mat4 dhProjection;
-    uniform mat4 dhProjectionInverse;
-    uniform mat4 dhPreviousProjection;
-
-    uniform int dhRenderDistance;
-#endif
-
 #ifdef VOXY
     uniform sampler2D vxDepthTexOpaque;
     uniform sampler2D vxDepthTexTrans;
@@ -109,7 +98,7 @@ const mat2 goldenRotate = mat2(cos(2.39996323), sin(2.39996323), -sin(2.39996323
 
 #ifdef SETTINGS
     float nightBrightness = mix(NIGHT_BRIGHTNESS, NIGHT_VISION_BRIGHTNESS, nightVision);
-    #include "/abza/Light.glsl"
+    #include "/abza/lighting/Light.glsl"
     vec3 sunColor = abzaSunColor();
 #endif
 

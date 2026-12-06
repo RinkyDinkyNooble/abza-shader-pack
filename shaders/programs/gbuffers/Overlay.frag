@@ -16,7 +16,7 @@
 //  Gbuffer for armor glint, damaged block and sky textured
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 gbufferData0;
 
@@ -45,4 +45,4 @@ void main() {
 
 #define ABZA_NAN_PASS 1
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData0)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

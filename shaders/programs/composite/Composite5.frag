@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer0;
 layout(location = 1) out vec4 texBuffer3;
@@ -28,7 +28,7 @@ in vec2 texcoord;
 #define REFRACTION_STRENGTH 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0]
 #define REFRACTION_EDGE_FADE 0.5 // [0.05 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
 
-#include "/abza/VolumetricSettings.glsl"
+#include "/abza/sky/VolumetricSettings.glsl"
 
 #include "/settings/CloudSettings.glsl"
 #include "/settings/GlobalSettings.glsl"
@@ -44,45 +44,23 @@ in vec2 texcoord;
 #include "/libs/Atmosphere.glsl"
 #include "/libs/Cloud.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/MetalTint.glsl"
+#include "/abza/reflections/MetalTint.glsl"
 #include "/libs/Shadow.glsl"
 #ifdef ABZA_FAR_TERRAIN
-    #include "/abza/FarShadow.glsl"
+    #include "/abza/far/FarShadow.glsl"
 #endif
-#include "/abza/WaterBehind.glsl"
-#include "/abza/LiquidFog.glsl"
+#include "/abza/liquids/WaterBehind.glsl"
+#include "/abza/liquids/LiquidFog.glsl"
 
 #ifdef ABZA_PLANET_FOG
-    #include "/abza/Fog.glsl"
+    #include "/abza/sky/Fog.glsl"
 #endif
 
-#ifdef ABZA_HALF_RES_VL
-    #include "/abza/VolumetricLight.glsl"
-#endif
+#include "/abza/sky/VolumetricLight.glsl"
 
 #ifdef THE_END
     #include "/libs/Galaxy.glsl"
 #endif
-
-float volumetricFogDensity(vec3 position) {
-    position += cameraPosition;
-    float heightClamp = pow2(2.0 / VOLUMETRIC_FOG_THICKNESS * position.y - 2.0 * VOLUMETRIC_FOG_CENTER_HEIGHT / VOLUMETRIC_FOG_THICKNESS);
-    float density = 0.0;
-    if (heightClamp < 1.0) {
-        vec3 wind = vec3(2.0, 0.0, 1.0) * frameTimeCounter / VOLUMETRIC_FOG_SCALE * 0.001 * VOLUMETRIC_FOG_SPEED ;
-        vec3 fogPosition = position / VOLUMETRIC_FOG_SCALE * 0.001 + wind;
-
-        const float weights = (1.0 - pow(VOLUMETRIC_FOG_OCTAVE_FADE, VOLUMETRIC_FOG_OCTAVES)) / (1.0 - VOLUMETRIC_FOG_OCTAVE_FADE);
-        float weight = 1.0 / weights;
-        for (int i = 0; i < VOLUMETRIC_FOG_OCTAVES; i++) {
-            density += smooth3DNoise(fogPosition) * weight;
-            fogPosition = fogPosition * VOLUMETRIC_FOG_OCTAVE_SCALE + wind;
-            weight *= VOLUMETRIC_FOG_OCTAVE_FADE;
-        }
-        density = clamp(pow2(density) + VOLUMETRIC_FOG_AMOUNT - 1.0 - VOLUMETRIC_FOG_AMOUNT * heightClamp, 0.0, 1.0);
-    }
-    return density;
-}
 
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.st);
@@ -215,7 +193,9 @@ void main() {
             solidColor.rgb = snowFogTotal(solidColor.rgb, skyColorUp, waterDistance, gbufferData.lightmap.y);
         }
         else {
-            solidColor.rgb = abzaWaterBehindFog(solidColor.rgb, texel, texcoord, worldDir, skyColorUp, waterViewDepthNoLimit, waterDistance);
+            if (!isTargetWater) {
+                solidColor.rgb = abzaWaterBehindFog(solidColor.rgb, texel, texcoord, worldDir, skyColorUp, waterViewDepthNoLimit, waterDistance);
+            }
             #ifdef NETHER
                 solidColor.rgb = netherFogTotal(solidColor.rgb, waterDistance);
             #elif defined THE_END
@@ -256,7 +236,7 @@ void main() {
         #ifdef SHADOW_AND_SKY
             vanillaLight +=
                 pow2(1.0 / (0.75 - 0.75 * 0.75 / (1.0 + 0.75) * gbufferData.lightmap.y) - 1.0 / 0.75) *
-                (skyColorUp * 0.8 + sunColor * 2.0 * ABZA_AMBIENT * SHADE_FILL * SUNLIGHT_BRIGHTNESS * (1.0 - (0.75 + 0.25 * float(CLOUD_TYPE != 2)) * weatherStrength)) *
+                abzaSkyFill(skyColorUp, sunColor, ABZA_AMBIENT * SHADE_FILL, weatherStrength) *
                 (1.0 - gbufferData.metalness) * (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength);
         #endif
         #ifdef IS_IRIS
@@ -380,118 +360,14 @@ void main() {
                         #endif
                         abzaVLFarShade = abzaFarShaftRange(texcoord, waterViewPos / waterViewDepthNoLimit, fract(bayer64Temporal(gl_FragCoord.xy) + 0.618034));
                     #endif
-                    volumetricLight = abzaVolumetricLight(waterWorldDir, marchLength, bayer64Temporal(gl_FragCoord.xy));
+                    volumetricLight = abzaVolumetricLight(waterWorldDir, marchLength, bayer64Temporal(gl_FragCoord.xy), vec4(0.0, 0.0, 0.0, 1.0));
                 }
                 if (abzaEyeSlot == 0) {
                     solidColor.rgb = solidColor.rgb * volumetricLight.a + volumetricLight.rgb;
                 }
             #else
-            if (isEyeInWater < 2 && abzaEyeSlot == 0) {
-                float basicWeight = 1.0;
-                vec3 absorptionBeta = vec3(blindnessFactor + 0.003);
-                float LdotV = dot(waterWorldDir, shadowDirection);
-                float volumetricFogScattering = 0.0;
-                float airScattering = VL_STRENGTH;
-                if (isEyeInWater == 1) {
-                    absorptionBeta = waterAbsorptionBeta + 0.003;
-                    basicWeight *= 10.0 * WATER_VL_STRENGTH;
-                    airScattering *= rayleighPhase(LdotV);
-                }
-                else {
-                    #ifdef SHADOW_AND_SKY
-                        float timeStrength = pow(clamp(1.0 - shadowDirection.y, 0.0, 1.0), 5.0);
-                        float timeVLStrength = (timeStrength * (MORNING_VL_STRENGTH - NOON_VL_STRENGTH) + NOON_VL_STRENGTH);
-                        float heightDensity = clamp(exp(-(cameraPosition.y + WORLD_BASIC_HEIGHT) / 1200.0), 0.0, 1.0);
-                        basicWeight *= timeVLStrength * heightDensity;
-                        volumetricFogScattering = heightDensity * VOLUMETRIC_FOG_DENSITY * (timeStrength * (VOLUMETRIC_FOG_MORNING_DENSITY - VOLUMETRIC_FOG_NOON_DENSITY) + VOLUMETRIC_FOG_NOON_DENSITY);
-                        volumetricFogScattering *= mix(ABZA_MIST_DRY, ABZA_MIST_WET, abzaHumidity);
-                    #endif
-
-                    airScattering *= miePhase(LdotV, 0.6, 0.36);
-                }
-
-                float noise = bayer64Temporal(gl_FragCoord.xy);
-                float maxHorizonalRange = far + 32.0;
-                float maxVerticalRange = min(far, max(cameraPosition.y + 64.0, 320.0 - cameraPosition.y) * 2.0) + 32.0;
-                #ifdef LOD
-                    maxHorizonalRange = lodRenderDistance() * 1.1;
-                #endif
-                float waterWorldDirY2 = waterWorldDir.y * waterWorldDir.y;
-                float maxAllowedDistance = maxHorizonalRange * maxVerticalRange * inversesqrt(pow2(maxHorizonalRange) * waterWorldDirY2 + pow2(maxVerticalRange) * (1.0 - waterWorldDirY2));
-                maxAllowedDistance = min(maxAllowedDistance, min(64.0 * inversesqrt(dot(absorptionBeta, absorptionBeta) + 1e-6), 5000.0 * exp(-6.0 * length(absorptionBeta))));
-
-                float targetLength = min(maxAllowedDistance, waterViewDepthNoLimit);
-                float stepLength = targetLength / VL_SAMPLES;
-                vec3 stepSize = waterWorldDir * stepLength;
-                vec3 samplePos = gbufferModelViewInverse[3].xyz + stepSize * (noise + VL_SAMPLES - 1.0);
-
-                basicWeight *= stepLength;
-                absorptionBeta *= stepLength * 1.44269502;
-                vec3 rayAbsorption = exp2(-absorptionBeta * (noise + VL_SAMPLES)) * basicWeight * 0.02;
-                #if defined LIGHT_LEAKING_FIX && !defined END_FLASH
-                    rayAbsorption *= pow(clamp(eyeBrightnessSmooth.y / 240.0 + 1e-4 + float(isEyeInWater == 1), 0.0, 1.0), exp(-0.5 * stepLength));
-                #endif
-                if (isEyeInWater == 1) {
-                    rayAbsorption *= waterScattering;
-                }
-                vec3 stepAbsorption = exp2(absorptionBeta);
-                vec3 skyScattering =
-                    (skyColorUp * 0.8 + sunColor * 2.0 * SUNLIGHT_BRIGHTNESS * (1.0 - (0.75 + 0.25 * float(CLOUD_TYPE != 2)) * weatherStrength)) *
-                    (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength) * eyeBrightnessSmooth.y / 1000.0;
-                vec3 mistTint = abzaMistTint();
-                stepLength *= -0.01 * 1.44269502 / max(1e-5, basicWeight);
-
-                for (int i = 0; i < VL_SAMPLES; i++) {
-                    vec3 singleLight = vec3(1.0);
-                    vec3 sampleShadowCoord = worldPosToShadowCoord(samplePos);
-                    if (all(lessThan(
-                        abs(sampleShadowCoord - vec3(vec2(0.75), 0.5)),
-                        vec3(vec2(0.25), 0.5))
-                    )) {
-                        float solidShadowStrength = textureLod(shadowtex0, sampleShadowCoord, 0.0);
-                        singleLight *= vec3(solidShadowStrength);
-                        // Fully shadowed: caustics and tinted-glass shadow cannot change a zero
-                        if (solidShadowStrength > 0.0) {
-                            sampleShadowCoord.y -= 0.5;
-                            vec3 caustic = waterCaustic(sampleShadowCoord, samplePos, shadowDirection);
-                            singleLight *= caustic;
-                            #ifdef TRANSPARENT_SHADOW
-                                sampleShadowCoord.xy += vec2(-0.5, 0.5);
-                                float transparentShadowStrength = textureLod(shadowtex0, sampleShadowCoord, 0.0);
-                                if (transparentShadowStrength < 1.0) {
-                                    vec3 transparentShadowColor = pow2(textureLod(shadowcolor0, sampleShadowCoord.st, 0.0).rgb);
-                                    singleLight *= mix(transparentShadowColor, vec3(1.0), vec3(transparentShadowStrength));
-                                }
-                            #endif
-                        }
-                    }
-                    #ifdef SHADOW_AND_SKY
-                        #ifdef CLOUD_SHADOW
-                            if (dot(singleLight, vec3(1.0)) > 0.0) {
-                                singleLight *= cloudShadow(samplePos, shadowDirection);
-                            }
-                        #endif
-                        singleLight *= sunColor * (1.0 - (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength) * SUNLIGHT_BRIGHTNESS;
-                    #else
-                        singleLight *= SUNLIGHT_BRIGHTNESS * endFlashIntensity * vec3(0.5, 0.2, 0.8);
-                    #endif
-                    #if defined VOLUMETRIC_FOG && defined SHADOW_AND_SKY
-                        float sampleVolumetricFogDensity = volumetricFogDensity(samplePos) * volumetricFogScattering;
-                        singleLight *= sampleVolumetricFogDensity * 5.0 * mistTint + airScattering;
-                        singleLight += sampleVolumetricFogDensity * skyScattering * mistTint;
-                    #else
-                        singleLight *= airScattering;
-                    #endif
-                    #ifdef SHADOW_AND_SKY
-                        #ifdef VOLUMETRIC_FOG
-                            float volumetricFogAbsorption = exp2(stepLength * sampleVolumetricFogDensity);
-                            solidColor.rgb *= volumetricFogAbsorption;
-                        #endif
-                    #endif
-                    rayAbsorption *= stepAbsorption;
-                    solidColor.rgb += singleLight * rayAbsorption;
-                    samplePos -= stepSize;
-                }
+            if (abzaEyeSlot == 0) {
+                solidColor.rgb = abzaVolumetricLight(waterWorldDir, abzaVLMarchLength(waterWorldDir, waterViewDepthNoLimit), bayer64Temporal(gl_FragCoord.xy), vec4(solidColor.rgb, 1.0)).rgb;
             }
             #endif
         #endif
@@ -517,4 +393,4 @@ void main() {
 
 #define ABZA_NAN_PASS 17
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer0) || abzaNanBad(texBuffer3)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

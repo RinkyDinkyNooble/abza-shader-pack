@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 #ifndef ABZA_MIRROR_LIGHT_PASS
 layout(location = 0) out vec4 texBuffer3;
@@ -45,10 +45,10 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
 #include "/libs/GbufferData.glsl"
 #include "/libs/Shadow.glsl"
 #ifdef ABZA_FAR_TERRAIN
-    #include "/abza/FarShadow.glsl"
+    #include "/abza/far/FarShadow.glsl"
 #endif
-#include "/abza/Sky.glsl"
-#include "/abza/Sheen.glsl"
+#include "/abza/sky/Sky.glsl"
+#include "/abza/lighting/Sheen.glsl"
 
 #if defined SHADOW_AND_SKY || defined END_FLASH
     vec3 shadowSpaceSurfaceOffset(vec3 worldOffsetDir) {
@@ -421,5 +421,5 @@ void main() {
 
 #define ABZA_NAN_PASS 4
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"
 #endif

@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out vec4 texBuffer4;
@@ -44,7 +44,7 @@ in vec2 texcoord;
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/Temporal.glsl"
+#include "/abza/temporal/Temporal.glsl"
 
 float getFarthestPrevDepth(vec2 coord, out float nearest) {
     float farthest = 0.0;
@@ -74,9 +74,7 @@ float getFarthestPrevDepth(vec2 coord, out float nearest) {
 
 #ifdef LOD
     vec4 depthGatherLod(vec2 coord) {
-        #ifdef DISTANT_HORIZONS
-            return textureGather(dhDepthTex0, coord, 0);
-        #elif defined VOXY
+        #ifdef VOXY
             #if SR_ENABLE
                 coord *= upscaleRatio;
             #endif
@@ -283,7 +281,9 @@ void main() {
         #endif
         blendWeight *= float(all(lessThan(floatBitsToUint(closest.st + velocity.st), floatBitsToUint(screenEdge))));
         blendWeight *= depthDiffFactor;
-        distanceFactor = abzaTaaDistanceFactor(closest);
+        #if TAA_STYLE != 0
+            distanceFactor = abzaTaaDistanceFactor(closest);
+        #endif
         blendWeight = abzaTaaHistoryWeight(closest.st + velocity.st, blendWeight, distanceFactor, historyFrames);
         #if SR_ENABLE
             blendWeight = 0.0;
@@ -301,4 +301,4 @@ void main() {
 
 #define ABZA_NAN_PASS 19
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer3) || abzaNanBad(texBuffer4) || abzaNanBad(texBuffer5) || abzaNanBad(texBuffer13)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

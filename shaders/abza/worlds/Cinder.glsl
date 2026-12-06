@@ -11,7 +11,8 @@
 #define ABZA_AIR 0
 #define ABZA_CLOUDS 0
 
-// Direct light by day and by night, and the sunlight part of the sky-light fill
+// Direct light by night (the fixed time) and by day (unused while the time stays fixed), and the sunlight part of the
+// sky-light fill
 #define ABZA_DAY_LIGHT vec3(1.05, 0.82, 0.63)
 #define ABZA_NIGHT_LIGHT vec3(1.2, 2.0, 2.2)
 #define ABZA_AMBIENT 0.5

@@ -16,7 +16,7 @@
 //  Bake depth containing parallax and hand correction for future shaders; Move previous visibility bitmask result to current frame position
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 #define VB_MAX_BLEDED_FRAMES 20 // [4 5 6 7 8 10 12 14 16 20 24 28 32 36 40 48 56 64 72 80 96 112 128]
 
@@ -34,7 +34,7 @@ in vec2 temporalHandRotation;
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
-#include "/abza/AO.glsl"
+#include "/abza/lighting/AO.glsl"
 
 #if SR_ENABLE && SR_ALGO_SUPPORTS_JITTER
     uniform vec2 SRPreviousJitterOffset;
@@ -209,4 +209,4 @@ void main() {
 
 #define ABZA_NAN_PASS 3
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer0) || abzaNanBad(texBuffer5) || abzaNanBad(texBuffer10) || abzaNanBad(texBuffer12)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

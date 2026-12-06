@@ -18,7 +18,7 @@
 
 #extension GL_ARB_gpu_shader5 : enable
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 gbufferData0;
 layout(location = 1) out vec4 gbufferData1;
@@ -36,15 +36,15 @@ flat in int materialID;
 #include "/libs/GbufferData.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/Water.glsl"
-#include "/abza/WaterWaves.glsl"
+#include "/abza/liquids/WaterWaves.glsl"
 #include "/libs/PhysicsOcean.glsl"
 #include "/libs/Parallax.glsl"
 #define ABZA_WATER_BEHIND_WRITE
-#include "/abza/WaterBehind.glsl"
-#include "/abza/RainCover.glsl"
-#include "/abza/MaterialClass.glsl"
+#include "/abza/liquids/WaterBehind.glsl"
+#include "/abza/liquids/RainCover.glsl"
+#include "/abza/materials/MaterialClass.glsl"
 #define ABZA_LIQUID_SURFACES
-#include "/abza/Fluids.glsl"
+#include "/abza/liquids/Fluids.glsl"
 
 #ifdef PHYSICS_OCEAN
     in vec3 physics_localPosition;
@@ -117,13 +117,13 @@ void main() {
     float wetStrength = 0.0;
     vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
     vec3 worldGeoNormal = mat3(gbufferModelViewInverse) * rawData.geoNormal;
-    rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, mcPos, worldGeoNormal);
+    rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, viewToWorldPos(viewPos), worldGeoNormal);
     vec4 liquidNormal = vec4(0.0, 0.0, 1.0, 0.0);
     if (liquidSlot > 0 && rawData.materialID != MAT_WATER) {
         liquidNormal = abzaLiquidSurface(rawData, materialID, mcPos, mat3(gbufferModelViewInverse) * tbnMatrix, texcoord);
     }
     if (rainyStrength > 0.0) {
-        float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), mcPos, worldGeoNormal);
+        float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), viewToWorldPos(viewPos), worldGeoNormal);
         if (rawData.materialID == MAT_WATER) {
             wetStrength = outdoor * clamp(abs(worldGeoNormal.y) * 10.0 - 0.1, 0.0, 1.0);
         }
@@ -231,4 +231,4 @@ void main() {
 
 #define ABZA_NAN_PASS 9
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData0) || abzaNanBad(gbufferData1) || abzaNanBad(gbufferData2) || abzaNanBad(abzaWaterBehind)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

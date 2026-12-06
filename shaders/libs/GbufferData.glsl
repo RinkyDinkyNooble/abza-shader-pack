@@ -2,13 +2,11 @@
 
 #ifdef LOD
     #ifdef ABZA_FAR_TERRAIN
-        #include "/abza/FarTerrain.glsl"
+        #include "/abza/far/FarTerrain.glsl"
     #endif
 
     mat4 projLod() {
-        #ifdef DISTANT_HORIZONS
-            return dhProjection;
-        #elif defined VOXY
+        #ifdef VOXY
             return vxProj;
         #elif defined ABZA_FAR_TERRAIN
             return abzaFarProjection();
@@ -18,9 +16,7 @@
     }
 
     mat4 projInvLod() {
-        #ifdef DISTANT_HORIZONS
-            return dhProjectionInverse;
-        #elif defined VOXY
+        #ifdef VOXY
             return vxProjInv;
         #elif defined ABZA_FAR_TERRAIN
             return abzaFarProjectionInverse();
@@ -30,9 +26,7 @@
     }
 
     mat4 projPrevLod() {
-        #ifdef DISTANT_HORIZONS
-            return dhPreviousProjection;
-        #elif defined VOXY
+        #ifdef VOXY
             return vxProjPrev;
         #elif defined ABZA_FAR_TERRAIN
             return abzaFarPreviousProjection();
@@ -42,9 +36,7 @@
     }
 
     float lodRenderDistance() {
-        #ifdef DISTANT_HORIZONS
-            return float(dhRenderDistance);
-        #elif defined VOXY
+        #ifdef VOXY
             return vxRenderDistance * 16.0;
         #elif defined ABZA_FAR_TERRAIN
             return abzaFarRange();
@@ -54,9 +46,7 @@
     }
 
     float getLodDepthSolid(vec2 coord) {
-        #ifdef DISTANT_HORIZONS
-            return textureLod(dhDepthTex1, coord, 0.0).x;
-        #elif defined VOXY
+        #ifdef VOXY
             #if SR_ENABLE
                 coord *= upscaleRatio;
             #endif
@@ -69,9 +59,7 @@
     }
 
     float getLodDepthSolidDeferred(vec2 coord) {
-        #ifdef DISTANT_HORIZONS
-            return textureLod(dhDepthTex0, coord, 0.0).x;
-        #elif defined VOXY
+        #ifdef VOXY
             #if SR_ENABLE
                 coord *= upscaleRatio;
             #endif
@@ -84,9 +72,7 @@
     }
 
     float getLodDepthWater(vec2 coord) {
-        #ifdef DISTANT_HORIZONS
-            return textureLod(dhDepthTex0, coord, 0.0).x;
-        #elif defined VOXY
+        #ifdef VOXY
             #if SR_ENABLE
                 coord *= upscaleRatio;
             #endif

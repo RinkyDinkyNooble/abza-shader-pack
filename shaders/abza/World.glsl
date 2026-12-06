@@ -78,8 +78,17 @@
 #ifndef ABZA_DAY_LIGHT
     #define ABZA_DAY_LIGHT vec3(1.0)
 #endif
+// Direct light by night with "Star-tinted moonlight" (abza/lighting/Light.glsl): the day light on worlds with air and
+// no night light of their own (Sundial's sky, clouds and fog light the moon's terms with the day light), the night
+// light elsewhere
 #ifndef ABZA_NIGHT_LIGHT
+    #if ABZA_AIR == 1
+        #define ABZA_STAR_MOONLIGHT ABZA_DAY_LIGHT
+    #endif
     #define ABZA_NIGHT_LIGHT vec3(1.0)
+#endif
+#ifndef ABZA_STAR_MOONLIGHT
+    #define ABZA_STAR_MOONLIGHT ABZA_NIGHT_LIGHT
 #endif
 
 // Strength of the sunlight part of the sky-light fill

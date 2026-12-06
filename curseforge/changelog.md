@@ -1,11 +1,22 @@
 # Changelog
 
+## 4.0.0-beta (2026-12-06)
+
+- Distant Horizons is no longer supported; Shaders Companion's far terrain replaces it. Remove Distant Horizons when you update: this pack no longer works with it.
+- **Star-tinted moonlight** (off by default, Sky screen): on Eden, moonlight on the ground takes the red sun's colour, as the moonlit sky, clouds and fog already do.
+- Fixed: looking up at the water's surface from below, part of the sky through it got extra water fog.
+- Menu text: the High preset's description no longer lists depth of field, which Ultra turns on, and the "ABZA modpack" and exposure descriptions are corrected.
+- Fixed in Shaders Companion's reflections: hot modded liquids and light sources in the far terrain glow as they do on screen; window reflections show the far terrain's shadows; with "Cloud shadows on far terrain" off, the mirror view leaves them off too.
+- Fixed: clouds near the horizon lost their sunset glow a little early; a thin TAA error along the screen's edges with the Sharp TAA style; rain cover and sky light read the wrong block column very far from the world's centre.
+- Fixed with Voxy: its water didn't compile with "Mod water detection" on, and reflections on its far terrain now work as they do on Shaders Companion's far terrain.
+- Fixed: the Max preset with World-space reflections on turned the shaders off: the reflection pass needed more textures at once than Oculus allows.
+
 ## 3.1.0 (2026-12-05)
 
 - New "Lava and liquids" screen.
 - **Molten lava** (off by default): lava as dark crust plates drifting on glowing cracks in the colours of its heat, with options for its temperature, crust, flow speed and tint.
 - **Drops on the screen** (off by default): after you leave water or lava, drops cling to the screen, slide down and dry. With [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) 3.1.0, any liquid's drops take its colour and thickness, and they slide, smear, leave drying trails and fly off as you turn, move and shake the view. On in the mod's Max preset.
-- **Modded liquids** (with Shaders Companion 3.1.0): each modded liquid gets its own colour, waves and gloss, its own fog while you are inside it, and the same look past your render distance in the mod's far terrain. Each liquid can be changed in `config/shaderscompanion/fluids.txt`. On from the High preset up in the mod's copy of the pack.
+- **Modded liquids** (with Shaders Companion 3.1.0): each modded liquid gets its own colour, waves and gloss, its own fog while you are inside it, and the same look past your render distance in the mod's far terrain. Each liquid can be changed in the mod's config/shaderscompanion/fluids.txt. On from the High preset up in the mod's copy of the pack.
 - In this download, drops on the screen and modded liquids are off in every preset, like the other Shaders Companion options.
 
 ## 3.0.3 (2026-12-01)

@@ -2,7 +2,7 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v3_1_0 // [v3_1_0]
+#define ABZA_SHADER v4_0_0_beta // [v4_0_0_beta]
 
 // Shadow filtering
     #define SHADOW_EDGE_SOFTNESS 0.5 // [0.25 0.5 0.75 1.0 1.5 2.0]
@@ -29,13 +29,14 @@
     // #define ABZA_MODPACK
     #define STAR_TEXTURE_BRIGHTNESS 25.0 // [2.0 5.0 10.0 15.0 20.0 25.0 30.0 40.0 50.0 75.0 100.0 150.0 200.0 300.0]
     #define STARS_BY_DAY 8.0 // [1.0 2.0 4.0 8.0 16.0 32.0]
+    // #define STAR_TINTED_MOONLIGHT
     // #define SMOOTH_HORIZON
 
 // Water
     // #define WATER_WAVE_FILTER
     // #define TRANSLUCENT_LIGHT_DITHER
 
-// Liquids: lava's molten look (abza/Fluids.glsl), modded liquids from Shaders Companion's fluid table, drops on the lens
+// Liquids: lava's molten look (abza/liquids/Fluids.glsl), modded liquids from Shaders Companion's fluid table, drops on the lens
     // #define LAVA_LOOK
     #define LAVA_HEAT 1250.0 // [900.0 1000.0 1100.0 1200.0 1250.0 1300.0 1400.0 1500.0 1600.0 1800.0 2000.0 2400.0]
     #define LAVA_CRUST 0.5 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
@@ -65,16 +66,16 @@
     #ifdef COMPANION_DOOR_LIGHT
     #endif
 
-// Far terrain: Shaders Companion's far terrain merged into the gbuffers (abza/FarTerrain.glsl, abza/FarMerge.glsl) and
-// shaded through the LOD paths, only while neither Distant Horizons nor Voxy draws far terrain
+// Far terrain: Shaders Companion's far terrain merged into the gbuffers (abza/far/FarTerrain.glsl, abza/far/FarMerge.glsl) and
+// shaded through the LOD paths, only while Voxy draws no far terrain
     // #define COMPANION_FAR_TERRAIN
-    // Far terrain's own shadows (the mod's far shadow map, abza/FarShadow.glsl); clouds' shadows on far terrain; light
+    // Far terrain's own shadows (the mod's far shadow map, abza/far/FarShadow.glsl); clouds' shadows on far terrain; light
     // shafts through far terrain and the volumetric light's march over it
     #define COMPANION_FAR_SHADOWS
     #define COMPANION_FAR_CLOUD_SHADOW
     #define COMPANION_FAR_LIGHT_SHAFTS
     #ifdef COMPANION_FAR_TERRAIN
-        #if !defined DISTANT_HORIZONS && !defined VOXY
+        #ifndef VOXY
             #define ABZA_FAR_TERRAIN
             #ifndef LOD
                 #define LOD
@@ -135,7 +136,7 @@
     #define EXPOSURE_DARK_LIMIT 1.0 // [0.0 0.25 0.5 1.0 2.0 4.0 8.0]
 
 // TAA style: 0 Sundial's (history weight cut by speed, clip to twice the standard deviation), 1 sharp (history weight by
-// distance and off-centre sampling, tight clip; abza/Temporal.glsl, abza/TaaClip.glsl)
+// distance and off-centre sampling, tight clip; abza/temporal/Temporal.glsl, abza/temporal/TaaClip.glsl)
     #define TAA_STYLE 0 // [0 1]
 
 #include "/abza/World.glsl"

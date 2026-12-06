@@ -16,7 +16,7 @@
 //  Bloom stage 4: final blur
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer4;
 
@@ -93,4 +93,4 @@ void main() {
 
 #define ABZA_NAN_PASS 25
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer4)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

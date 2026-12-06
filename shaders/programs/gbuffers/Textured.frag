@@ -16,7 +16,7 @@
 //  Gbuffer for particles, entities and block entities
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 gbufferData0;
 layout(location = 1) out vec4 gbufferData1;
@@ -45,22 +45,22 @@ noperspective in vec4 coordRange;
 #include "/libs/GbufferData.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/Parallax.glsl"
-#include "/abza/Entities.glsl"
-#include "/abza/RainCover.glsl"
+#include "/abza/materials/Entities.glsl"
+#include "/abza/liquids/RainCover.glsl"
 #ifdef END_PORTAL
     // Block entities (gbuffers_block) take their block's material class: blockEntityId is the block state's id
-    #include "/abza/MaterialClass.glsl"
+    #include "/abza/materials/MaterialClass.glsl"
 #endif
 #if defined HAND && defined COMPANION_HELD_ITEMS
-    // Held items take their item's material class (abza/HeldItems.glsl)
+    // Held items take their item's material class (abza/materials/HeldItems.glsl)
     #define ABZA_HELD_ITEM_CLASSES
-    #include "/abza/HeldItems.glsl"
+    #include "/abza/materials/HeldItems.glsl"
 #endif
 #ifdef COMPANION_ENTITY_MATERIALS
     #if defined ENTITIES && !defined EMISSIVE
-        // Entities, armour and items drawn in the world take their material classes (abza/EntityMaterials.glsl)
+        // Entities, armour and items drawn in the world take their material classes (abza/materials/EntityMaterials.glsl)
         #define ABZA_ENTITY_CLASSES
-        #include "/abza/EntityMaterials.glsl"
+        #include "/abza/materials/EntityMaterials.glsl"
     #endif
 #endif
 
@@ -352,7 +352,7 @@ void main() {
                 float porosity = rawData.porosity * 255.0 / 64.0;
                 porosity *= step(porosity, 1.0);
                 float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0),
-                    viewToWorldPos(viewPos) + cameraPosition, mat3(gbufferModelViewInverse) * rawData.geoNormal);
+                    viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * rawData.geoNormal);
 
                 float porosityDarkness = porosity * outdoor * rainyStrength;
                 rawData.albedo.rgb = pow(rawData.albedo.rgb, vec3(1.0 + porosityDarkness)) * (1.0 - 0.2 * porosityDarkness);
@@ -449,4 +449,4 @@ void main() {
     #define ABZA_NAN_PASS 1
 #endif
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData0) || abzaNanBad(gbufferData1) || abzaNanBad(gbufferData2)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"

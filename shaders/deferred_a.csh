@@ -2,4 +2,4 @@
 
 #define ABZA_FAR_SOLID_PASS
 
-#include "/abza/FarMergePass.comp"
+#include "/abza/far/FarMergePass.comp"

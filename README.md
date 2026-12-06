@@ -12,8 +12,8 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Forge | 47 |
 | Oculus | 1.8.0, with Embeddium |
 | OptiFine | Not supported: the light shafts, reflections and far terrain need Iris's custom images and storage buffers, which OptiFine doesn't have |
-| Distant Horizons | Optional, tested with 3.3.2 |
-| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.1.0: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine, modded liquids and drops on the screen. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) come with ABZA Shader 3.0.3 |
+| Distant Horizons | Not supported since 4.0.0: Shaders Companion's far terrain replaces it |
+| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 3.1.0 or later (its 4.0.0 comes with this version): far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine, modded liquids and drops on the screen. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) are at 3.0.4 and come with ABZA Shader 3.0.3 |
 
 ## Presets
 
@@ -38,25 +38,23 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Rain at night | Cinder: ash haze and lava glow under Eden |
 | ![The Moon](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/moon.gif) | ![Cinder's Eye Lands](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/cinder-eye-lands.gif) |
 | The Moon, with Earth overhead | Cinder's Eye Lands |
-| ![Distant Horizons](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/distant-horizons.gif) | ![Aiming a TaCZ optic](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif) |
-| Distant Horizons terrain at night | TaCZ optics |
-| ![Mobs and the player reflected in dark glass](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg) | ![A glass wall reflecting the player and the city behind them](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-distant-horizons.jpg) |
-| With Shaders Companion: you and the mobs beside you in glass | With Shaders Companion: the city behind you, far terrain included |
+| ![Aiming a TaCZ optic](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif) | ![Mobs and the player reflected in dark glass](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg) |
+| TaCZ optics | With Shaders Companion: you and the mobs beside you in glass |
 
 ## What it adds to Sundial Lite
 
 - **Ad Astra's sky:** the sun, moon and planets Ad Astra draws are the visible ones, and the shader's light, shadows and light shafts come from that same sun. Water reflects the sun's square shape. Ad Astra's coloured stars keep their colours, and on airless worlds they stay visible by day.
-- **Planet fog** in each biome's own fog colour, from the ground to the horizon, Distant Horizons terrain included.
+- **Planet fog** in each biome's own fog colour, from the ground to the horizon, Shaders Companion's far terrain included.
 - **Exposure modes** (Post processing): Steady (the default) follows the time of day, the weather and the world, never where you look, and "Night lift" sets how much it brightens nights and caves; Metered (Sundial's own) follows the brightness on screen; Off keeps one exposure per world. Dark worlds stay dark in every mode.
 - **Glowing ores,** vanilla and modded: only the ore-coloured pixels glow.
 - **Shading where blocks meet:** crease shading on top of screen-space ambient occlusion, and vanilla's block corner shading. Ambient occlusion and ray-traced bounce light each have a switch (Lighting).
 - **Steady rough reflections:** reflections on rough metal, polished stone and wet ground are averaged over frames, so they don't crawl with grain while you walk; "Rough reflection rays" (Reflections) traces them on part of the screen each frame.
-- **With Shaders Companion:** with the [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) mod installed, water and stained or tinted glass work as mirrors (up to four at once) that show yourself, the mobs and buildings behind you and Distant Horizons' far terrain, with the pack's own light and shadows. Other shiny surfaces reflect what is off screen, lamps' glow included. Ambient occlusion comes from the mod's copy of the blocks around you, so it doesn't change with the view; the Auto-PBR Material Engine gives blocks and items without PBR maps their material; held items can reflect the world; in rain the ground under glass roofs stays dry. Without the mod, reflections show what is on screen. The mod installs its own copy of this pack as `ABZA Shader.zip` with these options on and a Max preset; in this download they are off (Shaders Companion screen). Indoors, reflections nothing can reach show the room's own light instead of black.
+- **With Shaders Companion:** with the [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) mod installed, water and stained or tinted glass work as mirrors (up to four at once) that show yourself, the mobs and buildings behind you and the mod's far terrain, with the pack's own light and shadows. Other shiny surfaces reflect what is off screen, lamps' glow included. Ambient occlusion comes from the mod's copy of the blocks around you, so it doesn't change with the view; the Auto-PBR Material Engine gives blocks and items without PBR maps their material; held items can reflect the world; in rain the ground under glass roofs stays dry. Without the mod, reflections show what is on screen. The mod installs its own copy of this pack as `ABZA Shader.zip` with these options on and a Max preset; in this download they are off (Shaders Companion screen). Indoors, reflections nothing can reach show the room's own light instead of black.
 - **Lava and liquids:** "Molten lava" turns lava into dark crust plates drifting on glowing cracks, and "Drops on the screen" leaves drops of water or lava on the screen when you come out (both off by default). With Shaders Companion, modded liquids get their own colour, waves and fog inside them, near and in the far terrain, and any liquid's drops take its look and slide, smear and fly off as you move.
 - **Thin glass:** glass bends what is behind it only by its surface detail, like a window pane, so a room seen through a window stays in place ("Thin glass", Water and glass).
 - **Sunshine sheen:** a soft sunlit highlight on ground and grass, plants that glow when lit from behind, and darker shade.
 - **Speed:** clouds and light shafts are computed at half resolution and smoothed over frames, reflections reuse the clouds already on screen, and Umbra skips its shadow pass. Costly settings go much lower than in Sundial, with separate switches for entity, player and block-entity shadows.
-- **Mod fixes:** no ghost rings when aiming TaCZ optics, no mirror glare on held glass, and Distant Horizons blocks glow by their light level.
+- **Mod fixes:** no ghost rings when aiming TaCZ optics and no mirror glare on held glass.
 
 ## Outside the modpack
 

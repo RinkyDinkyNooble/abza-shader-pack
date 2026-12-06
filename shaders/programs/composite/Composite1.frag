@@ -16,7 +16,7 @@
 //  Reflection filter stage 1
 //
 
-#include "/abza/NanDebug.glsl"
+#include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer4;
 
@@ -27,7 +27,7 @@ in vec2 texcoord;
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
 #include "/libs/ReflectionFilter.glsl"
-#include "/abza/ReflectionRate.glsl"
+#include "/abza/reflections/ReflectionRate.glsl"
 
 void main() {
     ivec2 texel = ivec2(texcoord * screenSize);
@@ -55,4 +55,4 @@ void main() {
 
 #define ABZA_NAN_PASS 12
 #define ABZA_NAN_OUTPUTS abzaNanBad(texBuffer4)
-#include "/abza/NanDebugMain.glsl"
+#include "/abza/debug/NanDebugMain.glsl"
