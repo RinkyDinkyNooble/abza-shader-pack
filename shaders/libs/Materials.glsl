@@ -5,3 +5,5 @@
 #define MAT_END_PORTAL 4
 #define MAT_GRASS 5
 #define MAT_LINE 6
+// Glass and ice with the camera under water on one side and a dry place on the other
+#define MAT_DRY_GLASS 7

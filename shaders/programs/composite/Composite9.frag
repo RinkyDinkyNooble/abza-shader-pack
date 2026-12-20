@@ -30,6 +30,7 @@ in float smoothCenterDepth;
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/GbufferData.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 // TAA from https://github.com/playdeadgames/temporal
 
@@ -64,10 +65,11 @@ vec3 clipToEllipse(vec3 avgColor, vec3 variance, vec3 prevColor) {
 void resolverAABB(ivec2 texel, out vec3 avgColor, out vec3 variance, float varianceScale, vec3 centerColor) {
     vec3 m1 = vec3(0.0);
     vec3 m2 = vec3(0.0);
+    ivec2 lastTexel = ivec2(screenSize) - 1;
 
     for (int i = -1; i < 2; i++) {
         for (int j = -1; j < 2; j++) {
-            vec3 sampleColor = RGB_YCoCg(texelFetch(colortex3, texel + ivec2(i, j), 0).rgb * 0.1);
+            vec3 sampleColor = RGB_YCoCg(texelFetch(colortex3, clamp(texel + ivec2(i, j), ivec2(0), lastTexel), 0).rgb * 0.1);
 
             m1 += sampleColor;
             m2 += sampleColor * sampleColor;
@@ -183,8 +185,8 @@ void main() {
     if (dot(texcoord, screenSize) < 1.1) {
         depth = prevExposure;
     }
-    if (ivec2(gl_FragCoord.st) == ivec2(1, 0)) {
-        depth = texelFetch(colortex7, ivec2(1, 0), 0).w;
+    if (ivec2(gl_FragCoord.st) == ABZA_KEPT_SLOW_BRIGHTNESS) {
+        depth = texelFetch(colortex7, ABZA_KEPT_SLOW_BRIGHTNESS, 0).w;
     }
     if (dot(1.0 - texcoord, screenSize) < 1.1) {
         depth = smoothCenterDepth;

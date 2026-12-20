@@ -1,7 +1,8 @@
 //
 //  ABZA Shader: Shaders Companion's far terrain written into the gbuffers (colortex0 to 2) where the chunk terrain drew
 //  nothing: the opaque layer before the deferred lighting (deferred_a, ABZA_FAR_SOLID_PASS), the translucent layer after
-//  it (deferred98_a, ABZA_FAR_TRANSLUCENT_PASS)
+//  it (deferred98_a, ABZA_FAR_TRANSLUCENT_PASS). From under water the latter also finds where the water ends before a dry
+//  room's glass (abza/liquids/WaterBehind.glsl), ahead of gbuffers_water, which writes over it where it draws a liquid
 //
 
 #define ABZA_NAN_NO_WRAP
@@ -26,15 +27,32 @@ layout(rgba16) uniform writeonly image2D colorimg2;
 #ifdef ABZA_FAR_TERRAIN
     #include "/abza/far/FarMerge.glsl"
 #endif
-#if defined ABZA_FAR_TRANSLUCENT_PASS && defined COMPANION_FLUIDS
-    // The depth fog behind a modded liquid drawn as water takes its colour (abza/liquids/LiquidFog.glsl reads the slot)
+#ifdef ABZA_FAR_TRANSLUCENT_PASS
+    #define ABZA_WATER_BEHIND_WRITE
+    #include "/abza/liquids/WaterBehind.glsl"
+
+    // abza/liquids/WaterBehind.glsl's data: also the slot of a modded liquid drawn as water, whose colour the fog behind its
+    // surface takes
     layout(rgba16f) uniform writeonly image2D colorimg15;
 #endif
 
 void main() {
     #ifdef ABZA_FAR_TERRAIN
         ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
-        if (any(greaterThanEqual(texel, ivec2(screenSize))) || !abzaFarDrawn() || texelFetch(depthtex1, texel, 0).r < 1.0) {
+        #ifdef ABZA_FAR_TRANSLUCENT_PASS
+            if (isEyeInWater == 1) {
+                float depth = texelFetch(depthtex1, texel, 0).r;
+                if (depth < 1.0) {
+                    vec3 fromEye = mat3(gbufferModelViewInverse) * screenToViewPos((vec2(texel) + 0.5) * texelSize, depth);
+                    float blocks = length(fromEye);
+                    float end = abzaEyeWaterEnd(gbufferModelViewInverse[3].xyz, fromEye / blocks, blocks);
+                    if (end > 0.0) {
+                        imageStore(colorimg15, texel, vec4(-end, 0.0, 0.0, 0.0));
+                    }
+                }
+            }
+        #endif
+        if (any(greaterThanEqual(texel, ivec2(screenSize * screenEdge))) || !abzaFarDrawn() || texelFetch(depthtex1, texel, 0).r < 1.0) {
             return;
         }
         vec4 data0, data1, data2;

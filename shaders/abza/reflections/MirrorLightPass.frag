@@ -5,8 +5,8 @@
 //  occlusion and bounce light need the screen). Water and glass are drawn over what the mod's copy of the view shows
 //  behind them. Surfaces farther along the reflection than COMPANION_MIRROR_DETAIL blocks get hard shadows, the
 //  lattice's occlusion only and calm water. The mod's far terrain in the views is lit as the screen lights it, with the
-//  far terrain's shadows past the shadow map (abza/far/FarShadow.glsl). colortex14 holds one screen-sized tile per
-//  mirrored plane, side by side (its size.buffer in shaders.properties), in the order of the mod's info rows.
+//  far terrain's shadows past the shadow map (abza/far/FarShadow.glsl). colortex14 holds one tile per mirrored plane
+//  (abza/reflections/MirrorInfo.glsl), in the order of the mod's info rows.
 //
 
 #define ABZA_MIRROR_LIGHT_PASS
@@ -97,7 +97,7 @@ layout(location = 0) out vec4 texBuffer14;
         vec3 nextPos = abzaMirrorTexelPos(texel + ivec2(1, 0), view, surface);
         float texelsPerBlock = 1.0 / max(distance(nextPos, worldPos), 1e-4);
         float texelRadius = clamp(ABZA_MIRROR_AO_RADIUS * texelsPerBlock, 2.0, 256.0);
-        // By the pixel, not texcoord: colortex14 is a screen wide per plane, and the noise must keep one texel a pixel
+        // By the pixel, not texcoord: colortex14 holds more than a screen, and the noise must keep one texel a pixel
         vec2 noise = blueNoiseTemporal(gl_FragCoord.xy / screenSize).xy;
         float occlusion = 0.0;
         float samples = 0.0;
@@ -157,60 +157,26 @@ layout(location = 0) out vec4 texBuffer14;
         albedo = pow(albedo, vec3(2.2));
         float NdotV = clamp(dot(-rayDir, normal), 0.0, 1.0);
         // The screen's material model: a rough surface (F0 0.04), or an opaque block's material class
-        AbzaViewMaterial viewMaterial;
+        AbzaMaterial viewMaterial;
         abzaViewMaterial(opaque ? abzaViewTexelClass(viewTexel.id) : 0, albedo, viewMaterial);
         vec3 nightLight = abzaNightLight();
 
         vec3 color = albedo * emissive * PBR_BRIGHTNESS * PI;
-        #if defined SHADOW_AND_SKY || defined END_FLASH
-            // Deferred11's direct light, in world space
-            vec3 shadowDiffuse = albedo * abzaViewDiffuse(viewMaterial, NdotV);
-            vec3 shadow = sunColor * basicSunlight;
-            #ifdef END_FLASH
-                shadow = endFlashIntensity * vec3(0.5, 0.2, 0.8) * basicSunlight;
+        #ifdef ABZA_SHADOWS
+            bool underClouds = true;
+            #ifdef ABZA_FAR_NO_CLOUD_SHADOW
+                underClouds = !abzaViewFar(worldPos);
             #endif
-            float NdotL = clamp(dot(normal, shadowDirection), 0.0, 1.0);
-            vec3 shadowSpecular = abzaViewSunSpecular(viewMaterial, rayDir, normal, NdotL, NdotV) +
-                abzaSunSheen(rayDir, shadowDirection, normal, NdotL, NdotV, viewMaterial.smoothness, viewMaterial.metalness, float(plant ? MAT_GRASS : MAT_DEFAULT));
-            #ifdef SHADOW_AND_SKY
-                #ifdef CLOUD_SHADOW
-                    #ifdef ABZA_FAR_NO_CLOUD_SHADOW
-                        if (!abzaViewFar(worldPos))
-                    #endif
-                    shadow *= cloudShadow(worldPos, shadowDirection);
-                #endif
-            #endif
-            vec3 subsurfaceScattering = vec3(float(porosity > 64.5 / 255.0)) * shadow * shadowDiffuse;
-            shadow *= shadowDiffuse + shadowSpecular;
-            #ifdef ABZA_FAR_TERRAIN
-                vec3 abzaShadowBefore = shadow;
-                vec3 abzaSubsurfaceBefore = subsurfaceScattering;
-            #endif
-            #ifdef PCSS
-                if (detailed) {
-                    percentageCloserSoftShadow(
-                        worldPos, normal, NdotL, length(worldPos), viewMaterial.smoothness, porosity, skyLevel, blueNoiseTemporal(gl_FragCoord.xy / screenSize).xy,
-                        shadow, subsurfaceScattering
-                    );
-                }
-                else
-            #endif
-            {
-                singleSampleShadow(worldPos, normal, NdotL, viewMaterial.smoothness, porosity, skyLevel, shadow, subsurfaceScattering);
-            }
-            #ifdef ABZA_FAR_TERRAIN
-                // Past the shadow map's reach, the far terrain's shadows from Shaders Companion's far shadow map
-                abzaFarShadow(
-                    worldPos, normal, NdotL, viewMaterial.smoothness, porosity, skyLevel, blueNoiseTemporal(gl_FragCoord.xy / screenSize).y,
-                    abzaShadowBefore, abzaSubsurfaceBefore, shadow, subsurfaceScattering
-                );
-            #endif
+            AbzaLitSurface litSurface = AbzaLitSurface(
+                viewMaterial, albedo, porosity, skyLevel, float(plant ? MAT_GRASS : MAT_DEFAULT), worldPos, normal, length(worldPos), rayDir, normal
+            );
             // Deferred12 shades Deferred11's direct light by a share of the crease shading (abzaCreaseDirect)
-            color += (shadow + subsurfaceScattering * abzaPlantGlow(rayDir, shadowDirection)) * abzaCreaseLight(crease, CREASE_SHADING_DIRECT);
+            color += abzaDirectLight(litSurface, shadowDirection, 1.0, underClouds, detailed, blueNoiseTemporal(gl_FragCoord.xy / screenSize).xy) *
+                abzaCreaseLight(crease, CREASE_SHADING_DIRECT);
         #endif
 
         // Deferred12's ambient light, and the reflection Composite0 would add (none on a rough surface)
-        color += albedo * abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, plant, nightLight) * abzaViewAmbientWeight(viewMaterial, NdotV) *
+        color += albedo * abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, plant, nightLight) * abzaAmbientWeight(viewMaterial, NdotV) *
             (1.0 - occlusion) * abzaCreaseLight(crease, 1.0);
         return color + abzaViewReflection(viewMaterial, rayDir, normal, worldPos, blockLevel, skyLevel, nightLight) * (1.0 - occlusion);
     }
@@ -248,7 +214,7 @@ layout(location = 0) out vec4 texBuffer14;
             }
 
             if (water) {
-                vec3 waterColor = waterFogTotal(behind, rayDir, skyColorUp, behindLength, skyLevel);
+                vec3 waterColor = waterFogTotal(behind, rayDir, skyColorUp, behindLength, skyLevel, abzaWeatherAt(worldPos));
                 vec3 waterNormal = normal;
                 if (detailed && normal.y > 0.9) {
                     // The waves, filtered for the water a texel covers
@@ -259,14 +225,11 @@ layout(location = 0) out vec4 texBuffer14;
             }
 
             vec3 lit = abzaMirrorLightSurface(albedo.rgb, rawData, worldPos, rayDir, texel, view, surface, detailed, false);
-            vec3 tint = pow(albedo.rgb, vec3(2.2)) * (1.0 - 0.5 * albedo.a * albedo.a);
-            vec3 stain = exp2(sqrt(albedo.a * 1.5) * log2(clamp(tint, 1e-5, 1.0)));
+            vec3 stain = abzaGlassStain(pow(albedo.rgb, vec3(2.2)), albedo.a);
             return abzaSkyReflection(behind * stain + lit * albedo.a, worldPos, rayDir, normal, 0.04, skyLevel, skyColorUp);
         }
     #endif
-#endif
 
-#ifdef ABZA_MIRROR_LIGHTING
     // A mirror view texel lit with full detail or the simpler look
     vec3 abzaMirrorTexelColor(
         vec4 albedo, vec4 rawData, vec3 worldPos, vec3 rayDir, ivec2 texel, AbzaMirrorView view, float surface, bool detailed
@@ -284,12 +247,16 @@ layout(location = 0) out vec4 texBuffer14;
 void main() {
     texBuffer14 = vec4(0.0);
     #ifdef ABZA_MIRROR_LIGHTING
-        // This pixel's tile of colortex14 (one screen each), the info row of the same plane, and the plane's view texel
-        // under the pixel; the view's matrices only where the mod drew a surface there
-        int row = min(int(gl_FragCoord.x / screenSize.x), ABZA_MIRROR_PLANES - 1);
-        vec2 local = vec2(gl_FragCoord.x - float(row) * screenSize.x, gl_FragCoord.y) / screenSize;
+        // This pixel's tile of colortex14, the info row of the same plane, and the plane's view texel under the pixel; the
+        // view's matrices only where the mod drew a surface there
+        ivec2 tile = ivec2(gl_FragCoord.xy / screenSize);
+        int row = tile.x + tile.y * 2;
         AbzaMirrorPlane mirror;
-        if (!abzaMirrorPlaneOf(row, mirror)) {
+        if (row >= ABZA_MIRROR_PLANES || !abzaMirrorPlaneOf(row, mirror)) {
+            return;
+        }
+        vec2 local = (gl_FragCoord.xy - vec2(tile) * screenSize) / abzaMirrorLitSize(mirror);
+        if (any(greaterThan(local, vec2(1.0)))) {
             return;
         }
         ivec2 mirrorTexel = min(ivec2(local * mirror.size), ivec2(mirror.size) - 1);

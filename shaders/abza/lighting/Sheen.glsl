@@ -1,6 +1,18 @@
 //
-//  ABZA Shader: sunshine sheen (direct-light highlight on rough blocks) and light through plants toward the sun
+//  ABZA Shader: what the sun does on an opaque surface besides its diffuse light: the highlight, the sunshine sheen (a
+//  highlight on rough blocks) and the light through plants toward it
 //
+
+#ifndef ABZA_SHEEN_GLSL
+#define ABZA_SHEEN_GLSL
+
+#include "/abza/lighting/Material.glsl"
+
+// The sun's highlight. viewDir (from the eye to the surface), lightDir and normal in one space
+vec3 abzaSunHighlight(AbzaMaterial material, vec3 viewDir, vec3 lightDir, vec3 normal, float NdotL, float NdotV) {
+    return sunlightSpecular(viewDir, lightDir, normal, material.smoothness * 0.995, NdotL, NdotV, material.f0, material.f82) *
+        airAbsorption(11.4 * material.smoothness) * clamp(19.0 - material.smoothness * 20.0, 0.0, 1.0);
+}
 
 // Direct-light highlight on surfaces without their own smoothness, as if they had smoothness SUN_SHEEN_FOCUS.
 // Smooth, wet and metal surfaces keep Sundial's specular; plants, held items and lines (block outline) get none.
@@ -16,3 +28,5 @@ float abzaPlantGlow(vec3 viewDir, vec3 lightDir) {
     float towardSun = clamp(dot(viewDir, lightDir), 0.0, 1.0);
     return 1.0 + PLANT_GLOW * pow2(pow2(towardSun));
 }
+
+#endif

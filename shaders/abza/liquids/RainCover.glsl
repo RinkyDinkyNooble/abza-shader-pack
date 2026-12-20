@@ -1,5 +1,5 @@
 //
-//  ABZA Shader: where rain reaches, from Shaders Companion's rain cover (the mod's API.md, "Rain cover", protocol 1):
+//  ABZA Shader: where rain reaches, from Shaders Companion's rain cover (the mod's API.md, "Rain cover"):
 //  Minecraft's rain heightmap around the camera, so surfaces under glass and other see-through roofs stay dry. Without
 //  the mod, the sky-light estimate alone decides. The same heightmap repairs sky light under open sky. Points are
 //  relative to the camera; their columns are counted from cameraPositionInt.
@@ -10,27 +10,28 @@
 
 uniform sampler2D scRainCover;
 
-#ifndef ABZA_CAMERA_POSITION_INT
-    #define ABZA_CAMERA_POSITION_INT
-    uniform vec3 cameraPositionFract;
-    uniform ivec3 cameraPositionInt;
-#endif
+#include "/abza/WorldPlace.glsl"
+#include "/abza/CompanionLink.glsl"
 
 // True when the mod writes the rain cover (without it, Oculus binds the 16 x 16 missing texture)
 bool abzaRainCoverReady() {
     return textureSize(scRainCover, 0) == ivec2(512, 513)
-        && texelFetch(scRainCover, ivec2(0, 512), 0).r == 4242.0 && texelFetch(scRainCover, ivec2(1, 512), 0).r == 1.0;
+        && abzaLinked(vec2(texelFetch(scRainCover, ivec2(0, 512), 0).r, texelFetch(scRainCover, ivec2(1, 512), 0).r), ABZA_SC_MAGIC, ABZA_SC_RAIN_COVER_PROTOCOL);
+}
+
+// World Y over the highest block of a column that stops rain; false when the column isn't loaded
+bool abzaRainColumnTop(ivec2 column, out int top) {
+    float texel = texelFetch(scRainCover, column & 511, 0).r;
+    int v = int(texel);
+    int tag = ((column.x >> 9) & 15) | (((column.y >> 9) & 15) << 4);
+    top = (v & 4095) - 2048;
+    return texel >= 0.0 && (v >> 12) == tag;
 }
 
 // 1 where rain reaches a block column's surfaces at height y, 0 below its roof; unknown when the column isn't loaded
 float abzaRainColumnOpen(ivec2 column, float y, float unknown) {
-    float texel = texelFetch(scRainCover, column & 511, 0).r;
-    int v = int(texel);
-    int tag = ((column.x >> 9) & 15) | (((column.y >> 9) & 15) << 4);
-    if (texel < 0.0 || (v >> 12) != tag) {
-        return unknown;
-    }
-    return step(float((v & 4095) - 2048) - 0.5, y);
+    int top;
+    return abzaRainColumnTop(column, top) ? step(float(top) - 0.5, y) : unknown;
 }
 
 // A point relative to the camera pushed off the surface along its world-space normal, relative to cameraPositionInt

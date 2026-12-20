@@ -105,3 +105,5 @@ const mat2 goldenRotate = mat2(cos(2.39996323), sin(2.39996323), -sin(2.39996323
 #if defined IS_IRIS && defined THE_END && MC_VERSION >= 12109
     #define END_FLASH
 #endif
+
+#include "/abza/sky/PlaceWeather.glsl"

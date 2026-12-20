@@ -18,6 +18,12 @@ bool abzaCompanionIsWater(uint id) {
     return id == 8193u || id == 8195u;
 }
 
+// The share of the light behind it that glass of this colour (linear) and alpha lets through, as Composite5 stains what is seen
+// through a pane
+vec3 abzaGlassStain(vec3 albedo, float alpha) {
+    return exp2(sqrt(alpha * 1.5) * log2(clamp(albedo * (1.0 - 0.5 * alpha * alpha), 1e-5, 1.0)));
+}
+
 // How much a block glows, by the same rules Terrain.frag uses for terrain on screen: the block id's hard-coded
 // emission, glowing ores, and full block light on blocks block.properties doesn't list (modded light sources)
 float abzaCompanionEmission(vec3 albedo, int material, float blockLevel) {
@@ -90,17 +96,14 @@ int abzaViewTexelMaterial(AbzaViewTexel texel) {
     return texel.id >= 0x8000u ? 0 : abzaCompanionMaterial(int(texel.id) - 1, texel.normal);
 }
 
-// Whether a surface point of a view (relative to the camera) lies in the mod's far terrain: outside the cylinder of the
-// chunk terrain (far_info's chunk radius, horizontally and vertically), where the views hold far terrain only. False
-// while the far terrain isn't drawn.
+// Whether a surface point of a view (relative to the camera) lies in the mod's far terrain: past the chunk terrain, where
+// the views hold far terrain only
 bool abzaViewFar(vec3 surfacePos) {
     #ifdef ABZA_FAR_TERRAIN
-        if (abzaFarDrawn()) {
-            float radius = texelFetch(scFarInfo, ivec2(1, 0), 0).w;
-            return dot(surfacePos.xz, surfacePos.xz) >= radius * radius || abs(surfacePos.y) >= radius;
-        }
+        return abzaPastChunks(surfacePos) >= 1.0;
+    #else
+        return false;
     #endif
-    return false;
 }
 
 // How much a view texel glows, from its colour as the mod wrote it (encoded) and its surface point relative to the

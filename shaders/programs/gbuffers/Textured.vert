@@ -35,18 +35,30 @@ out vec3 viewPos;
 
 noperspective out vec4 coordRange;
 
-#ifdef ENTITIES
-    uniform vec4 entityColor;
-#endif
-
 uniform sampler2D gaux1;
 
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 
+#if defined ENTITIES && !defined FIX_HIT_FLASH
+    uniform vec4 entityColor;
+#endif
+
 #ifdef ENTITY_VERTEX_TBN
     out mat3 vertexTbnMatrix;
+#endif
+
+#ifdef ENTITIES
+    // 1 on entities, 0 on what else Iris draws with their program: text in the air, its background and lightning
+    flat out float abzaIsEntity;
+    #ifdef IS_IRIS
+        // Where the vertices have overlay coordinates, as all of entities, armour and items have, Iris declares an overlayColor
+        // at the start of main (the texel of the game's overlay texture, never 0) that hides this one. Text and lightning have none
+        const vec4 overlayColor = vec4(0.0);
+    #else
+        const vec4 overlayColor = vec4(1.0);
+    #endif
 #endif
 
 void main() {
@@ -54,6 +66,9 @@ void main() {
 
     gl_Position = gl_ProjectionMatrix * vec4(viewPos, 1.0);
     color = gl_Color;
+    #ifdef ENTITIES
+        abzaIsEntity = float(any(greaterThan(overlayColor, vec4(0.0))));
+    #endif
     texlmcoord.st = vec2(gl_TextureMatrix[0] * gl_MultiTexCoord0);
     texlmcoord.pq = gl_MultiTexCoord1.st / 240.0;
 
@@ -77,7 +92,7 @@ void main() {
     }
     coordRange = vec4(minCoord, coordSize);
 
-    #ifdef ENTITIES
+    #if defined ENTITIES && !defined FIX_HIT_FLASH
         color.rgb *= mix(vec3(1.0), entityColor.rgb, vec3(entityColor.a));
     #endif
 

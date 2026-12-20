@@ -62,13 +62,12 @@ vec3 smoothMotionBlur(vec2 coord) {
         #endif
         vec2 screenVelocity = velocity * screenSize;
         if (dot(screenVelocity, screenVelocity) > 1.0) {
-            float screenScale = max(screenSize.x, screenSize.y);
-            vec2 stepSize = 0.3 * velocity * clamp(3.0 * inversesqrt(dot(velocity, velocity)) * screenScale, 0.0, 1.0) / screenScale;
-            float stepScale = 1.0;
+            // Composite10's samples lie as far apart as five of these steps, moved by noise from pixel to pixel: five
+            // points over that length even the noise out
+            vec2 stepSize = velocity * (MOTION_BLUR_STRENGTH * 0.25 / (5.0 * MOTION_BLUR_QUALITY));
             for (int i = 1; i < 3; i++) {
-                stepScale += 1.0;
-                totalColor += textureLod(colortex3, coord + stepScale * stepSize, 0.0).rgb;
-                totalColor += textureLod(colortex3, coord - stepScale * stepSize, 0.0).rgb;
+                totalColor += textureLod(colortex3, coord + float(i) * stepSize, 0.0).rgb;
+                totalColor += textureLod(colortex3, coord - float(i) * stepSize, 0.0).rgb;
             }
             totalColor *= 0.2;
         }

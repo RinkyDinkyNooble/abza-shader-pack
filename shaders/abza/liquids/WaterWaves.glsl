@@ -5,9 +5,11 @@
 
 #ifndef ABZA_WATER_WAVES_GLSL
 #define ABZA_WATER_WAVES_GLSL
-    // How much of a wave layer with this wavelength (blocks) a pixel covering footprint blocks of water keeps
+    // How much of a wave layer with this wavelength (blocks) a pixel covering footprint blocks of water keeps: all of it while a
+    // wave is 25 pixels long, none from 6 on. The waves have sharp crests, and a mirror shows a small tilt as another part of
+    // the sky: a wave of 4 to 12 pixels still glitters, and flickers as it moves
     float abzaWaveLayerFilter(float footprint, float wavelength) {
-        return 1.0 - smoothstep(0.25, 0.75, footprint / wavelength);
+        return 1.0 - smoothstep(0.04, 0.16, footprint / wavelength);
     }
 
     // waterWaveNormal (libs/Water.glsl) with each layer filtered; layers filtered out entirely are skipped
@@ -39,6 +41,7 @@
     vec3 abzaWaterWave(vec3 position, vec3 tangentDir, float footprint) {
         position /= (WATER_WAVE_SCALE);
         vec3 coord = vec3(position.xz - vec2(position.y), 1.0);
+        vec2 surface = coord.xy;
 
         const vec3 stepScale = vec3(vec2(0.2 * WATER_WAVE_HEIGHT / (WATER_WAVE_SCALE * 32.0)), 1.0);
         float tangentDirZ = abs(tangentDir.z * inversesqrt(dot(tangentDir, tangentDir)));
@@ -59,6 +62,9 @@
             float nextScale = nextLength * tangentDirZ;
             coord += stepSize * nextScale;
         }
+        // The steps along the view find the crest a pixel looks at. Where a pixel covers a third of a block of water, pixels
+        // side by side end on other crests, and on another each frame: there the waves are read at the surface
+        coord.xy = mix(coord.xy, surface, smoothstep(0.05, 0.3, footprint));
         vec2 sampleNormal = abzaWaterWaveNormal(coord.xy, footprint);
 
         return normalize(vec3(sampleNormal * stepScale.xy, 1.0));

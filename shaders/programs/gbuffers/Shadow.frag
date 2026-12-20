@@ -23,6 +23,7 @@ in vec3 worldNormal;
 in vec2 texcoord;
 in vec2 shadowOffset;
 in float distortFixValue;
+flat in float abzaOwnModel;
 
 // #define SHADOW_DISTORTION_FIX
 
@@ -101,6 +102,10 @@ void main() {
                 vec3(sqrt(albedo.w * 2.2 * 2.2 * 1.5))
             );
             albedo = vec4(sqrt(albedo.rgb), 1.0);
+        }
+        if (max(-shadowOffset.x, -shadowOffset.y) < 0.5) {
+            // What casts a solid shadow: the local player's own model is black, all else white (abzaOwnModelAt)
+            albedo = vec4(vec3(1.0 - abzaOwnModel), 1.0);
         }
 
         #ifdef SHADOW_DISTORTION_FIX

@@ -4,5 +4,6 @@
 #define ABZA_WORLD_EDEN_ORBIT
 
 #define SKY_COLOR_UP
+#define HELD_LIGHT_SIDES
 
 #include "/programs/common/Common.vert"

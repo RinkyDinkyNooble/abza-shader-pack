@@ -8,7 +8,7 @@
 //
 //  Pass bits, in the order Oculus draws them:
 //   0 sky (gbuffers_skybasic)          10 deferred98_a                  19 composite7
-//   1 opaque gbuffers                  11 composite                     20 composite8
+//   1 opaque gbuffers                  11 composite1's rays              20 composite8
 //   2 deferred_a                       12 composite1                    21 composite9
 //   3 deferred                         13 composite2                    22 composite10
 //   4 deferred11                       14 composite3                    23 composite11

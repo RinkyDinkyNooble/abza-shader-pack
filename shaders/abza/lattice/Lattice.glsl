@@ -1,19 +1,21 @@
 //
 //  ABZA Shader: the lattice, Shaders Companion's copy of the blocks around the camera (the mod's API.md, "Lattice")
 //
-//  abzaLatticeCells (3D, R32UI), one texel per block at its position modulo the window:
-//    bits 0-3 block light, 4-7 sky light, 8-11 the block's light emission, 12 water, 13 lava, 14 see-through,
+//  abzaLatticeCells (3D, RG32UI), one texel per block at its position modulo the window:
+//    r: bits 0-3 block light, 4-7 sky light, 8-11 the block's light emission, 12 water, 13 lava, 14 see-through,
 //    15 no collision, 16-27 material class, 28-30 window tile parity (x, y, z), 31 valid
+//    g (where abzaLatticeInfo's texel 5 says so): bits 0-14 its top face's average colour, 15-29 its other
+//    faces' (RGB555, encoded as the textures are), 30-31 the share of a face it covers, in thirds; 0 not known yet
 //  abzaLatticeShape (3D, RG32UI): the block's shape in 4 x 4 x 4 quarter-block cells, bit x + 4 z + 16 y
 //    (r: y 0 and 1, g: y 2 and 3)
-//  abzaLatticeInfo (2D, RGBA32I): texel 0 magic 4242, protocol, width, height; texel 1 the window's lowest corner;
-//    texel 2 the openness field's magic 4243, protocol, width, reach in quarter blocks; texel 3 its lowest corner
+//  abzaLatticeInfo (2D, RGBA32I): texel 0 the magic, protocol, width, height; texel 1 the window's lowest corner;
+//    texel 2 the openness field's magic, protocol, width, reach in quarter blocks; texel 3 its lowest corner
 //  abzaLatticeOpenA, abzaLatticeOpenB (3D, RGBA8): the openness field, a probe every half block at the probe's world
 //    position times 2 modulo the field's size: A (+x, -x, +y, -y), B (+z, -z, open probe, window tile parity + 1)
 //  abzaLatticeDetail (3D, R32UI), per block like abzaLatticeCells: bits 0-25 its detail (0 nothing that shades, 1 a full
 //    cube, from 2 a slot of the distance atlas), 26 a detail the openness field doesn't hold as it is lies in or next to
-//    the block, 27 the openness field holds it as it is, 28-30 window tile parity, 31 valid; info texel 4 magic 4244,
-//    protocol 1
+//    the block, 27 the openness field holds it as it is, 28-30 window tile parity, 31 valid; info texel 4 its magic
+//    and protocol
 //  abzaLatticeDetailDistance (3D, R8, linear): per slot s (from 2), 16 x 16 x 16 texels at ((s - 2) & 15, (s - 2) >> 4 & 15,
 //    (s - 2) >> 8) * 16: the distance from each texel's point in the block to the block's drawn surfaces, in half blocks
 //
@@ -29,12 +31,11 @@ uniform sampler3D abzaLatticeOpenB;
 uniform usampler3D abzaLatticeDetail;
 uniform sampler3D abzaLatticeDetailDistance;
 
-#ifndef ABZA_CAMERA_POSITION_INT
-    #define ABZA_CAMERA_POSITION_INT
-    uniform vec3 cameraPositionFract;
-    uniform ivec3 cameraPositionInt;
-#endif
+#include "/abza/WorldPlace.glsl"
+#include "/abza/CompanionLink.glsl"
 
+// (a light emission of 8 or more)
+const uint ABZA_LATTICE_BRIGHT = 1u << 11;
 const uint ABZA_LATTICE_WATER = 1u << 12;
 const uint ABZA_LATTICE_LAVA = 1u << 13;
 const uint ABZA_LATTICE_SEE_THROUGH = 1u << 14;
@@ -48,7 +49,7 @@ int abzaLatticeLog2Width = 0;
 // Reads the window; false without the mod's lattice
 bool abzaLatticeStart() {
     ivec4 head = texelFetch(abzaLatticeInfo, ivec2(0, 0), 0);
-    if (head.x != 4242 || head.y != 1) {
+    if (!abzaLinked(head.xy, ABZA_SC_MAGIC, ABZA_SC_LATTICE_PROTOCOL)) {
         abzaLatticeSize = ivec3(0);
         return false;
     }
@@ -65,7 +66,7 @@ int abzaLatticeFieldProbes = 0;
 // Reads the openness field's window; false while the mod doesn't bake it
 bool abzaLatticeFieldStart() {
     ivec4 head = texelFetch(abzaLatticeInfo, ivec2(2, 0), 0);
-    if (head.x != 4243 || head.y != 1 || texelFetch(abzaLatticeInfo, ivec2(0, 0), 0).x != 4242) {
+    if (!abzaLinked(head.xy, ABZA_SC_FIELD_MAGIC, ABZA_SC_FIELD_PROTOCOL) || texelFetch(abzaLatticeInfo, ivec2(0, 0), 0).x != ABZA_SC_MAGIC) {
         abzaLatticeFieldProbes = 0;
         return false;
     }
@@ -110,6 +111,13 @@ float abzaLatticeOpenness(vec3 pos, vec3 normal) {
     return weightSum > 1e-3 ? sum / weightSum : -1.0;
 }
 
+// Which of two windows' widths a block lies in on each axis (x, y, z from the lowest bit), by which the mod marks its texels:
+// a texel of the window before holds another block with the other mark
+uint abzaLatticeParity(ivec3 block) {
+    ivec3 tile = ivec3(block.x >> abzaLatticeLog2Width, block.y >> 7, block.z >> abzaLatticeLog2Width) & 1;
+    return uint(tile.x | tile.y << 1 | tile.z << 2);
+}
+
 // A block's cell bits by world block position; 0 where unknown (outside the window, not loaded or not read yet)
 uint abzaLatticeCell(ivec3 block) {
     ivec3 local = block - abzaLatticeMin;
@@ -117,9 +125,7 @@ uint abzaLatticeCell(ivec3 block) {
         return 0u;
     }
     uint cell = texelFetch(abzaLatticeCells, block & (abzaLatticeSize - 1), 0).r;
-    ivec3 tile = ivec3(block.x >> abzaLatticeLog2Width, block.y >> 7, block.z >> abzaLatticeLog2Width) & 1;
-    uint parity = uint(tile.x | tile.y << 1 | tile.z << 2);
-    return (cell >> 31) == 1u && ((cell >> 28) & 7u) == parity ? cell : 0u;
+    return (cell >> 28) == (8u | abzaLatticeParity(block)) ? cell : 0u;
 }
 
 // A block's quarter-block cells (call only where abzaLatticeCell is known)
@@ -132,10 +138,27 @@ bool abzaLatticeShapeHas(uvec2 shape, ivec3 cell) {
     return ((bit < 32 ? shape.x >> bit : shape.y >> (bit - 32)) & 1u) != 0u;
 }
 
+// Whether the mod keeps the blocks' colours in the cells (after abzaLatticeStart)
+bool abzaLatticeColoursStart() {
+    ivec4 head = texelFetch(abzaLatticeInfo, ivec2(5, 0), 0);
+    return abzaLatticeSize.x > 0 && abzaLinked(head.xy, ABZA_SC_COLOURS_MAGIC, ABZA_SC_COLOURS_PROTOCOL);
+}
+
+// A block's colours and cover, the cells' g (call only where abzaLatticeCell is known and abzaLatticeColoursStart)
+uint abzaLatticeColours(ivec3 block) {
+    return texelFetch(abzaLatticeCells, block & (abzaLatticeSize - 1), 0).g;
+}
+
+// The linear colour of a block's top face or of its sides from abzaLatticeColours
+vec3 abzaLatticeFaceColour(uint colours, bool top) {
+    uint face = top ? colours : colours >> 15;
+    return pow(vec3(uvec3(face, face >> 5, face >> 10) & 31u) / 31.0, vec3(2.2));
+}
+
 // Whether the mod keeps the lattice's detail (after abzaLatticeStart)
 bool abzaLatticeDetailStart() {
     ivec4 head = texelFetch(abzaLatticeInfo, ivec2(4, 0), 0);
-    return abzaLatticeSize.x > 0 && head.x == 4244 && head.y == 1;
+    return abzaLatticeSize.x > 0 && abzaLinked(head.xy, ABZA_SC_DETAIL_MAGIC, ABZA_SC_DETAIL_PROTOCOL);
 }
 
 const uint ABZA_LATTICE_FIELD_EXACT = 1u << 27;
@@ -148,8 +171,7 @@ uint abzaLatticeDetailOf(ivec3 block) {
         return 0u;
     }
     uint detail = texelFetch(abzaLatticeDetail, block & (abzaLatticeSize - 1), 0).r;
-    ivec3 tile = ivec3(block.x >> abzaLatticeLog2Width, block.y >> 7, block.z >> abzaLatticeLog2Width) & 1;
-    return (detail >> 28) == (8u | uint(tile.x | tile.y << 1 | tile.z << 2)) ? detail & 0x0FFFFFFFu : 0u;
+    return (detail >> 28) == (8u | abzaLatticeParity(block)) ? detail & 0x0FFFFFFFu : 0u;
 }
 
 // Distance from a point to a block's drawn surfaces (signed inside a full cube), the point in blocks from the block's
@@ -224,25 +246,54 @@ bool abzaLatticeFilled(vec3 relativePos, out bool known) {
     return abzaLatticeShapeHas(abzaLatticeShapeOf(block + cameraPositionInt), quarter);
 }
 
+// What stops abzaLatticeWalk's rays: every block's shape; solid blocks only (see-through blocks, plants and fluids let
+// the ray pass), the ray getting clear climbing at least 1 in 5 through a block under open sky after its first block;
+// solid blocks, lava (a full block), see-through blocks that give light 8 or more, and other see-through ones that cover
+// half or more, by the share they cover, where the mod keeps it, to the ray's end; or solid blocks only, to the ray's end
+#define ABZA_LATTICE_WALK_ALL 0
+#define ABZA_LATTICE_WALK_SOLID 1
+#define ABZA_LATTICE_WALK_COVER 2
+#define ABZA_LATTICE_WALK_SOLID_TO_END 3
+// As ABZA_LATTICE_WALK_SOLID and _SOLID_TO_END, and they remember the first pane of glass the ray passes: see-through blocks with
+// collision that cover less than two thirds of a face, where the mod keeps their colours. abzaLatticePaneAt: how far along the
+// ray it is, 0 without any; abzaLatticePane: its colours and cover (abzaLatticeColours)
+#define ABZA_LATTICE_WALK_PANES 4
+#define ABZA_LATTICE_WALK_PANES_TO_END 5
+float abzaLatticePaneAt = 0.0;
+uint abzaLatticePane = 0u;
+
+// The axis a walk crosses a cell's side on next, as a mask, from the ray's distances to the cell's sides
+vec3 abzaLatticeAxis(vec3 side) {
+    bool x = side.x < side.y && side.x < side.z;
+    bool y = side.x >= side.y && side.y < side.z;
+    return vec3(x, y, !(x || y));
+}
+
 // Walks a ray from a point relative to the camera block by block, and through the quarter-block cells of blocks with a
-// shape, for up to maxDistance blocks or maxBlocks blocks. solid: see-through blocks, plants and fluids let the ray
-// pass, and it gets clear climbing at least 1 in 5 through a block under open sky after its first block; else every
-// block's shape stops it. Returns 1 on a hit (distance, the face's normal, the cell bits of the block the ray hit the
-// face from, which hold the light on that face, and the hit block's own cell bits), 2 on reaching an unknown block
-// (distance to it), 0 on reaching the end or getting clear.
-int abzaLatticeWalk(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, bool solid, out float hitDistance, out vec3 hitNormal, out uint frontCell, out uint hitCell) {
+// shape, for up to maxDistance blocks or maxBlocks blocks; mode: see above, noise (0 to 1) picks the rays a see-through
+// block stops. Returns 1 on a hit (distance, the face's normal, the cell bits of the block the ray hit the face from,
+// which hold the light on that face, the hit block's own cell bits and its place relative to the camera's block), 2 on
+// reaching an unknown block (distance to it), 0 on reaching the end or getting clear; without a hit frontCell is the
+// last block's.
+int abzaLatticeWalk(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, int mode, float noise, out float hitDistance, out vec3 hitNormal, out uint frontCell, out uint hitCell, out ivec3 hitBlock) {
+    bool solid = mode != ABZA_LATTICE_WALK_ALL;
+    bool cover = mode == ABZA_LATTICE_WALK_COVER && abzaLatticeColoursStart();
+    bool panes = mode >= ABZA_LATTICE_WALK_PANES && abzaLatticeColoursStart();
+    abzaLatticePaneAt = 0.0;
     hitDistance = 0.0;
     hitNormal = vec3(0.0);
     frontCell = 0u;
     hitCell = 0u;
+    hitBlock = ivec3(0);
     vec3 start = origin + cameraPositionFract;
     ivec3 block = ivec3(floor(start));
-    ivec3 stepDir = ivec3(greaterThanEqual(dir, vec3(0.0))) * 2 - 1;
-    vec3 stepUp = vec3(greaterThan(stepDir, ivec3(0)));
+    // The axes and the steps along them as masks
+    vec3 stepUp = vec3(greaterThanEqual(dir, vec3(0.0)));
+    vec3 stepDir = stepUp * 2.0 - 1.0;
     vec3 tDelta = 1.0 / max(abs(dir), vec3(1e-6));
-    vec3 tMax = (vec3(block) + stepUp - start) * vec3(stepDir) * tDelta;
+    vec3 tMax = (vec3(block) + stepUp - start) * stepDir * tDelta;
     float t = 0.0;
-    int axis = -1;
+    vec3 axis = vec3(0.0);
     uint lastCell = 0u;
 
     for (int i = 0; i < maxBlocks; i++) {
@@ -250,53 +301,71 @@ int abzaLatticeWalk(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, boo
         uint cell = abzaLatticeCell(worldBlock);
         if (cell == 0u) {
             hitDistance = t;
+            frontCell = lastCell;
             return 2;
         }
-        uvec2 shape = !solid || (cell & (ABZA_LATTICE_SEE_THROUGH | ABZA_LATTICE_NO_COLLISION)) == 0u ? abzaLatticeShapeOf(worldBlock) : uvec2(0u);
+        uint passes = cell & (ABZA_LATTICE_SEE_THROUGH | ABZA_LATTICE_NO_COLLISION);
+        if (cover && passes == ABZA_LATTICE_SEE_THROUGH) {
+            uint covered = abzaLatticeColours(worldBlock) >> 30;
+            noise = fract(noise + 0.618034);
+            passes = uint((cell & ABZA_LATTICE_BRIGHT) == 0u && (covered < 2u || noise * 3.0 >= float(covered)));
+        }
+        bool pane = panes && passes == ABZA_LATTICE_SEE_THROUGH && abzaLatticePaneAt == 0.0;
+        if (pane) {
+            abzaLatticePane = abzaLatticeColours(worldBlock);
+            pane = (abzaLatticePane >> 30) < 2u;
+        }
+        uvec2 shape = !solid || passes == 0u || pane ? abzaLatticeShapeOf(worldBlock) : uvec2(0u);
+        if (mode == ABZA_LATTICE_WALK_COVER && (cell & ABZA_LATTICE_LAVA) != 0u) {
+            shape = uvec2(0xFFFFFFFFu);
+        }
         if (shape != uvec2(0u)) {
             // Quarter-block cells inside this block, from where the ray enters it
             vec3 entry = (start + dir * t - vec3(block)) * 4.0;
-            ivec3 sub = clamp(ivec3(floor(entry)), ivec3(0), ivec3(3));
-            if (axis >= 0) {
-                sub[axis] = stepDir[axis] > 0 ? 0 : 3;
-            }
-            vec3 subMax = (vec3(sub) + stepUp - entry) * vec3(stepDir) * tDelta * 0.25 + t;
+            vec3 sub = mix(clamp(floor(entry), 0.0, 3.0), 3.0 - 3.0 * stepUp, axis);
+            vec3 subMax = (sub + stepUp - entry) * stepDir * tDelta * 0.25 + t;
             float subT = t;
-            int subAxis = axis;
+            vec3 subAxis = axis;
             for (int j = 0; j < 10; j++) {
-                if (abzaLatticeShapeHas(shape, sub)) {
-                    hitDistance = subT;
-                    if (subAxis >= 0) {
-                        hitNormal[subAxis] = -float(stepDir[subAxis]);
+                if (abzaLatticeShapeHas(shape, ivec3(sub))) {
+                    if (pane) {
+                        abzaLatticePaneAt = max(subT, 1e-3);
+                        break;
                     }
+                    hitDistance = subT;
+                    hitNormal = -stepDir * subAxis;
                     frontCell = j == 0 && lastCell != 0u ? lastCell : cell;
                     hitCell = cell;
+                    hitBlock = block;
                     return 1;
                 }
-                subAxis = subMax.x < subMax.y ? (subMax.x < subMax.z ? 0 : 2) : (subMax.y < subMax.z ? 1 : 2);
-                subT = subMax[subAxis];
-                sub[subAxis] += stepDir[subAxis];
-                if (sub[subAxis] < 0 || sub[subAxis] > 3 || subT > maxDistance) {
+                subAxis = abzaLatticeAxis(subMax);
+                subT = min(subMax.x, min(subMax.y, subMax.z));
+                sub += stepDir * subAxis;
+                if (clamp(sub, 0.0, 3.0) != sub || subT > maxDistance) {
                     break;
                 }
-                subMax[subAxis] += tDelta[subAxis] * 0.25;
+                subMax += tDelta * 0.25 * subAxis;
             }
         }
-        if (solid && i > 0 && dir.y > 0.2 && ((cell >> 4) & 15u) == 15u) {
+        if ((mode == ABZA_LATTICE_WALK_SOLID || mode == ABZA_LATTICE_WALK_PANES) && i > 0 && dir.y > 0.2 && ((cell >> 4) & 15u) == 15u) {
             hitDistance = t;
+            frontCell = cell;
             return 0;
         }
         lastCell = cell;
-        axis = tMax.x < tMax.y ? (tMax.x < tMax.z ? 0 : 2) : (tMax.y < tMax.z ? 1 : 2);
-        t = tMax[axis];
+        axis = abzaLatticeAxis(tMax);
+        t = min(tMax.x, min(tMax.y, tMax.z));
         if (t > maxDistance) {
             hitDistance = maxDistance;
+            frontCell = cell;
             return 0;
         }
-        block[axis] += stepDir[axis];
-        tMax[axis] += tDelta[axis];
+        block += ivec3(stepDir * axis);
+        tMax += tDelta * axis;
     }
     hitDistance = t;
+    frontCell = lastCell;
     return 0;
 }
 
@@ -304,12 +373,8 @@ int abzaLatticeWalk(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, boo
 // bits), 2 on reaching an unknown block, 0 on reaching the end
 int abzaLatticeTrace(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, out float hitDistance, out vec3 hitNormal, out uint hitCell) {
     uint frontCell;
-    return abzaLatticeWalk(origin, dir, maxDistance, maxBlocks, false, hitDistance, hitNormal, frontCell, hitCell);
-}
-
-// Follows a ray through solid matter (abzaLatticeWalk with solid): see-through blocks, plants and fluids let it pass
-int abzaLatticeBlocked(vec3 origin, vec3 dir, float maxDistance, int maxBlocks, out float hitDistance, out vec3 hitNormal, out uint frontCell, out uint hitCell) {
-    return abzaLatticeWalk(origin, dir, maxDistance, maxBlocks, true, hitDistance, hitNormal, frontCell, hitCell);
+    ivec3 hitBlock;
+    return abzaLatticeWalk(origin, dir, maxDistance, maxBlocks, ABZA_LATTICE_WALK_ALL, 0.0, hitDistance, hitNormal, frontCell, hitCell, hitBlock);
 }
 
 #endif

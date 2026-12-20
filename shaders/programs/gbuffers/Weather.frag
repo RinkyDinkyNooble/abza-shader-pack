@@ -36,6 +36,10 @@ in vec2 texcoord;
 #include "/libs/Atmosphere.glsl"
 #include "/libs/Cloud.glsl"
 #include "/libs/Shadow.glsl"
+#ifdef ABZA_FOG_KEPT
+    #define ABZA_WF_KEPT_MAP
+    #include "/abza/sky/WorldFog.glsl"
+#endif
 
 void main() {
     vec4 albedoData = texture(gtexture, texcoord) * color;
@@ -50,9 +54,22 @@ void main() {
         albedoData.w *= step(abs(fract(textureSize(gtexture, 0).x * rainTexcoord.x) - 0.5), clamp(RAIN_DROP_AMOUNT * RAIN_DROP_SIZE, 0.0, 1.0) * 0.5);
     }
     if (albedoData.w < max(0.1, alphaTestRef)) discard;
+    #ifdef ABZA_FOG_KEPT
+        // Nothing falls inside a closed vehicle's cabin, nor, seen from inside, before surfaces up to half as far again (its corners)
+        if (abzaWorldFogStart()) {
+            vec3 fromEye = worldPos - gbufferModelViewInverse[3].xyz;
+            float eyeDistance = length(fromEye);
+            vec2 cabin = abzaWorldFogCabin(gbufferModelViewInverse[3].xyz, fromEye / eyeDistance);
+            if (cabin.y > 0.0) {
+                vec2 depths = vec2(gl_FragCoord.z, texelFetch(depthtex1, ivec2(gl_FragCoord.st), 0).r) * 2.0 - 1.0 + gbufferProjection[2].z;
+                float surfaceDistance = eyeDistance * depths.x / depths.y;
+                if (cabin.x == 0.0 ? min(eyeDistance, surfaceDistance / 1.5) < cabin.y : eyeDistance > cabin.x && eyeDistance < cabin.y) discard;
+            }
+        }
+    #endif
 
     float sunlightStrength = 0.0;
-    #ifdef SHADOW_AND_SKY
+    #if defined SHADOW_AND_SKY && defined ABZA_SHADOWS
         vec3 shadowCoord = worldPosToShadowCoord(worldPos);
         sunlightStrength = texture(shadowtex0, shadowCoord);
         #ifdef CLOUD_SHADOW

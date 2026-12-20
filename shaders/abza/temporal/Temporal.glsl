@@ -75,7 +75,8 @@ float abzaTaaDistanceFactor(vec3 closest) {
 // surfaces sharp. accepted: 0.0 where the history is rejected.
 float abzaTaaHistoryWeight(vec2 prevCoord, float accepted, float distanceFactor, out float frames) {
     frames = 0.0;
-    if (accepted <= 0.0) {
+    // (not a number where the point lay in the previous camera's plane)
+    if (!(accepted > 0.0)) {
         return 0.0;
     }
     vec2 prevTexel = prevCoord * screenSize;

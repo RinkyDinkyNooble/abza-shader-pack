@@ -1,5 +1,6 @@
 //
-//  ABZA Shader: volumetric light and fog at half resolution (composite5_a, before composite5)
+//  ABZA Shader: volumetric light and fog at half resolution, this frame's march (composite5_a; abza/sky/VolumetricResolve.comp
+//  blends it with the frames before)
 //
 
 #define ABZA_NAN_NO_WRAP
@@ -40,17 +41,30 @@ void main() {
             skyColorUp = abzaSharedSkyColorUp;
         #endif
 
+        #if defined ABZA_WORLD_FOG && defined SHADOW_AND_SKY
+            abzaWorldFogShare();
+            barrier();
+        #endif
+
+        #if defined ABZA_VL_FAR_SHAFTS && defined ABZA_FAR_SHADOW_MAP
+            abzaFarShadowShare();
+            barrier();
+        #endif
+
         ivec2 halfTexel = ivec2(gl_GlobalInvocationID.xy);
         if (any(greaterThanEqual(halfTexel, ivec2(screenSize * 0.5)))) {
             return;
         }
+        // The march's offset: 4 x 4 texels hold 16 even ones, which the weights of abza/sky/VolumetricResolve.comp even out
+        float noise = bayer64Temporal(vec2(halfTexel & 3) + 0.5);
         ivec2 texel = halfTexel * 2;
         vec2 coord = (vec2(texel) + 0.5) * texelSize;
         float waterDepth = texelFetch(depthtex0, texel, 0).r;
         vec3 waterViewPos;
         #ifdef LOD
             if (waterDepth == 1.0) {
-                waterViewPos = screenToViewPosLod(coord, getLodDepthWater(coord));
+                waterDepth = getLodDepthWater(coord);
+                waterViewPos = screenToViewPosLod(coord, waterDepth);
             } else
         #endif
         {
@@ -58,17 +72,25 @@ void main() {
         }
         float rayLength = length(waterViewPos);
         vec3 worldDir = normalize(mat3(gbufferModelViewInverse) * waterViewPos);
-        float marchLength = abzaVLMarchLength(worldDir, rayLength);
-        #ifdef ABZA_FAR_LIGHT_SHAFTS
-            #ifdef ABZA_FAR_SHADOW_MAP
-                abzaVLFarShadowMap = abzaFarShadowReady();
-                if (!abzaVLFarShadowMap)
+        // (the far terrain's depth where the chunk terrain has none, so 1 is the sky)
+        bool toSky = waterDepth >= 1.0;
+        float endLight = 1.0;
+        vec3 clouds = vec3(-1.0, -1.0, 0.0);
+        #ifdef ABZA_WORLD_FOG
+            endLight = unpack2x8Bit(texelFetch(colortex2, texel, 0).z).y;
+            #ifdef ABZA_HALF_RES_CLOUDS
+                clouds = abzaCloudTexel(halfTexel);
             #endif
-            abzaVLFarShade = abzaFarShaftRange(coord, waterViewPos / rayLength, fract(bayer64Temporal(vec2(halfTexel) + 0.5) + 0.618034));
         #endif
-
-        vec4 light = abzaVolumetricLight(worldDir, marchLength, bayer64Temporal(vec2(halfTexel) + 0.5), vec4(0.0, 0.0, 0.0, 1.0));
-        light = abzaVLAccumulate(light, worldDir, rayLength, marchLength);
-        abzaVLStore(halfTexel, light, vec4(marchLength, abzaVLFrameTag(frameCounter), 0.0, 0.0));
+        AbzaMarchRay ray = abzaMarchRay(texel, worldDir, rayLength, toSky, endLight, clouds);
+        abzaMarchFarShadow(ray, coord, waterViewPos / rayLength, noise);
+        vec4 light = abzaVolumetricLight(ray, noise, vec4(0.0, 0.0, 0.0, 1.0));
+        #ifdef NAN_DEBUG_VIEW
+            if (abzaNanBad(light) || abzaNanBad(abzaVLWhence)) {
+                abzaNanMark(texel, 2, 16);
+            }
+        #endif
+        abzaVLStoreRaw(halfTexel, light, ray.marchLength, abzaVLWhence.y > 0.0 ? abzaVLWhence.x / abzaVLWhence.y : ray.marchLength);
+        abzaVLStoreInfo(halfTexel, vec4(ray.marchLength, abzaVLFrameTag(frameCounter), clouds.xz));
     #endif
 }

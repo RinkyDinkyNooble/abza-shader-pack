@@ -1,120 +1,17 @@
-# ABZA Shader
+<p style="text-align:center"><a href="https://www.curseforge.com/minecraft/mc-mods/oculus" rel="nofollow"><img src="https://img.shields.io/badge/Requires-Oculus%201.8.0-e03e2d?style=for-the-badge&amp;labelColor=131a23" alt="Requires: Oculus 1.8.0"></a> <img src="https://img.shields.io/badge/Forge-47%2B-2b37a6?style=for-the-badge&amp;labelColor=131a23" alt="Forge: 47+"> <img src="https://img.shields.io/badge/Install%20on-Client-2b37a6?style=for-the-badge&amp;labelColor=131a23" alt="Install on: Client"> <a href="https://github.com/RinkyDinkyNooble/abza-shader-pack" rel="nofollow"><img src="https://img.shields.io/badge/Source-GitHub-2b37a6?style=for-the-badge&amp;labelColor=131a23" alt="Source: GitHub"></a></p>
 
-**Neon-soaked streets, alien skies and glowing caves.** A shader pack built on [Sundial Lite](https://www.curseforge.com/minecraft/shaders/sundial-lite) for the [ABZA modpack](https://www.curseforge.com/minecraft/modpacks/apocalypse-begins-successor), and it runs in any 1.20.1 Forge setup with Oculus.
+<div style="background-color:#131a23;border:1px solid #2a3543;color:#e6ecf1"><p style="background-color:#2b37a6;color:#e6ecf1;font-size:13px"><strong>00 // BRIEFING</strong></p><p style="font-size:17px;color:#e6ecf1"><em>Neon-soaked streets, alien skies and glowing caves.</em></p><p style="color:#e6ecf1">A shader pack built on <a style="color:#a3b1ff" href="https://www.curseforge.com/minecraft/shaders/sundial-lite" rel="nofollow">Sundial Lite</a> for the <a style="color:#a3b1ff" href="https://www.curseforge.com/minecraft/modpacks/apocalypse-begins-successor" rel="nofollow">ABZA modpack</a>. It also runs outside the modpack.</p></div>
 
-![Earth at midday: a cherry grove by a lake](https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/earth-day.jpg)
+<p style="text-align:center"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/neon-rooftop-rain.jpg" alt="A cyan neon sign over a wet rooftop in the rain" width="640"></p>
 
-***
+<div style="background-color:#131a23;border:1px solid #2a3543;color:#e6ecf1"><p style="background-color:#2b37a6;color:#e6ecf1;font-size:13px"><strong>01 // FEATURES</strong></p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Ad Astra skies.</strong></span> Light, shadows and light shafts come from Ad Astra's own suns, and stars shine by day on airless worlds.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Planet fog.</strong></span> Every biome has its own fog colour, all the way to the horizon.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Realistic clouds.</strong></span> They shade the land below them, with quality from Low to Extreme.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Glowing ores.</strong></span> Vanilla and modded ores light up the dark.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Smart exposure.</strong></span> Brightness follows the time of day and the weather, not where you look.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>TaCZ ready.</strong></span> No ghost rings when you aim an optic, and no glare on held glass.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Presets from Low to Ultra.</strong></span> Every costly option tells you what it costs.</p></div>
 
-## Features
+<div style="background-color:#131a23;border:1px solid #2a3543;color:#e6ecf1"><p style="background-color:#2b37a6;color:#e6ecf1;font-size:13px"><strong>02 // WITH SHADERS COMPANION</strong></p><p style="color:#e6ecf1">Add <a style="color:#a3b1ff" href="https://www.curseforge.com/minecraft/mc-mods/shaders-companion" rel="nofollow">Shaders Companion</a> and the pack can use the whole world. The mod installs its own copy of this pack, set up for all of it.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>World-Space Fog.</strong></span> Mist settles in valleys and over water, flows around buildings, and lets the sun through in shafts.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Volumetric Cloudscapes.</strong></span> Clouds so low that mountains reach into them, and you can fly through them.</p><p style="color:#e6ecf1"><span style="color:#a3b1ff"><strong>Mirrors and far terrain.</strong></span> Water and glass show the world behind you, and the land goes on past your render distance.</p><p style="color:#98a5b3">Fog and clouds are experimental and on in the Max preset.</p></div>
 
-*   **Ad Astra Skies:** sunlight, shadows and light shafts come from Ad Astra's suns and planets, and coloured stars shine by day on airless worlds.
-*   **Planet Fog:** every biome's own fog colour, all the way to the horizon.
-*   **Glowing Ores:** vanilla and modded ores light up the dark.
-*   **Steady Reflections:** clean reflections on metal, polished stone and wet streets, with no grain crawling as you move.
-*   **Thin Glass:** windows that keep the view behind them in place.
-*   **Sunshine Sheen:** soft sunlit highlights on grass and ground, and plants that glow when backlit.
-*   **Crease Shading:** extra depth wherever blocks meet.
-*   **Smart Exposure:** brightness that follows the time of day and the weather, not where you look.
-*   **Molten Lava And Screen Drops:** lava as drifting crust on glowing cracks, and drops on your screen when you climb out of water.
-*   **TaCZ Ready:** no ghost rings when aiming optics, no glare on held glass.
-*   **<span style="color:#2dc26b">Performant</span>:** lighter clouds, light shafts and reflections than Sundial Lite, with presets from Low to Ultra.
-*   **Clear Menu:** every option tells you what it costs.
+<table><tr><td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/shaders-companion/main/curseforge/images/fog-light-shafts.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/shaders-companion/main/curseforge/images/fog-light-shafts.jpg" alt="Sunlight cutting through mist over a lake, with cherry trees and low clouds" width="400"></a><br><strong>Morning Mist</strong><br>With Shaders Companion</td><td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/shaders-companion/main/curseforge/images/clouds-from-above.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/shaders-companion/main/curseforge/images/clouds-from-above.jpg" alt="Flying above a field of low clouds" width="400"></a><br><strong>Above The Clouds</strong><br>With Shaders Companion</td></tr><tr><td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/moon.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/moon.gif" alt="The Moon, with Earth overhead" width="400"></a><br><strong>The Moon</strong><br>Ad Astra Skies</td><td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-ores.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-ores.jpg" alt="Glowing ores of many colours in a dark cave" width="400"></a><br><strong>Ores In The Dark</strong><br>Glowing Ores</td></tr></table>
 
-***
+<div style="background-color:#131a23;border:1px solid #2a3543;color:#e6ecf1"><p style="background-color:#2b37a6;color:#e6ecf1;font-size:13px"><strong>03 // OUTSIDE THE MODPACK</strong></p><p style="color:#e6ecf1">The square sun, Earth's planets and the worlds Interloper, Cinder, Eden and Umbra belong to the modpack. Elsewhere you get Minecraft's own sun and moon.</p><p style="color:#e6ecf1"><span style="color:#ff5a6a"><strong>Distant Horizons is not supported.</strong></span> Shaders Companion's far terrain replaces it.</p></div>
 
-## Gallery
+<p style="text-align:center"><a href="https://wabbanode.com/affiliate/rinkynooble" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza4-public/main/assets/RinkyNooble-mod-banner-850.png" alt="Wabbanode"></a></p>
 
-<table>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/neon-rooftop-rain.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/neon-rooftop-rain.jpg" alt="A cyan neon sign over a wet rooftop in the rain" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/shopfront-rain.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/shopfront-rain.jpg" alt="A lit shopfront with glowing signs in the rain" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Neon In The Rain</strong></td>
-<td align="center"><strong>Shopfront</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/neon-street-rain.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/neon-street-rain.jpg" alt="Glowing yellow lines on a wet street at night" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/helicopter-street.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/helicopter-street.jpg" alt="A helicopter parked on a street lit by neon lines" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Wet Streets</strong></td>
-<td align="center"><strong>Helicopter</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/ship-rain.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/ship-rain.jpg" alt="A lit ship over dark water in the rain" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/diner.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/diner.jpg" alt="A diner with ceiling lights and a glowing EAT sign" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Ship At Night</strong></td>
-<td align="center"><strong>Diner</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-ores.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-ores.jpg" alt="Glowing ores of many colours in a dark cave" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-mobs-rain.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/glowing-mobs-rain.jpg" alt="Glowing creatures in a forest in the rain at night" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Glowing Ores</strong></td>
-<td align="center"><strong>Glowing Creatures</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/fog-pastel-woods.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/fog-pastel-woods.jpg" alt="Fog over pastel trees, snow and ice" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/astronaut-day-stars.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/astronaut-day-stars.jpg" alt="An astronaut under a square sun and a starry sky" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Planet Fog</strong></td>
-<td align="center"><strong>Stars By Day</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/moon.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/moon.gif" alt="The Moon, with Earth overhead" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/cinder-eye-lands.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/cinder-eye-lands.gif" alt="Cinder's Eye Lands" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>The Moon</strong></td>
-<td align="center"><strong>Cinder</strong></td>
-</tr>
-<tr>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/reflection-entities.jpg" alt="The player and mobs reflected in dark glass, with Shaders Companion" width="400"></a></td>
-<td align="center"><a href="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif" rel="nofollow"><img src="https://raw.githubusercontent.com/RinkyDinkyNooble/abza-shader-pack/main/curseforge/images/optics.gif" alt="Aiming a TaCZ optic" width="400"></a></td>
-</tr>
-<tr>
-<td align="center"><strong>Mirrors With Shaders Companion</strong></td>
-<td align="center"><strong>TaCZ Optics</strong></td>
-</tr>
-</table>
-
-***
-
-## Even Better With Shaders Companion
-
-Add the [Shaders Companion](https://www.curseforge.com/minecraft/mc-mods/shaders-companion) mod for <span style="color:#2dc26b"><strong>real-time mirrors</strong></span>, <span style="color:#2dc26b"><strong>GPU-rendered LOD terrain</strong></span>, full-scene reflections, the Auto-PBR Material Engine and modded liquids. It installs its own copy of this pack, set up to use all of it.
-
-***
-
-## Requirements
-
-<table>
-<tr><th align="left">Mod</th><th align="left">Needs</th></tr>
-<tr><td><strong><a href="https://www.curseforge.com/minecraft/mc-mods/oculus">Oculus</a></strong></td><td>1.8.0, with Embeddium</td></tr>
-<tr><td><strong><a href="https://www.curseforge.com/minecraft/mc-mods/shaders-companion">Shaders Companion</a></strong></td><td><span style="color:#3598db"><strong>Optional</strong></span>, 3.1.0 or newer for everything</td></tr>
-<tr><td><strong>Distant Horizons</strong></td><td><span style="color:#e03e2d"><strong>Not supported</strong></span>, Shaders Companion's LODs replace it</td></tr>
-</table>
-
-***
-
-## Outside The Modpack
-
-*   Earth's square sun and planets come from the modpack's Ad Astra sky files; elsewhere you get Minecraft's sun and moon.
-*   Interloper, Cinder, Eden and Umbra are modpack worlds; the Moon comes with Ad Astra.
-*   Glowing ores cover the modpack's ore mods.
-
-***
-
-[![Wabbanode](https://raw.githubusercontent.com/RinkyDinkyNooble/abza4-public/main/assets/RinkyNooble-mod-banner-850.png)](https://wabbanode.com/affiliate/rinkynooble)
-
-***
-
-## Credit
-
-**Sundial Lite** is by GeForceLegend, under the GNU General Public License v3.0 ([GitHub](https://github.com/GeForceLegend/Sundial-Lite), [Modrinth](https://modrinth.com/shader/sundial-lite), [CurseForge](https://www.curseforge.com/minecraft/shaders/sundial-lite)). ABZA Shader is an independent fork under the same licence, not affiliated with or endorsed by GeForceLegend, and inspired by Complementary and Photon. Source on [GitHub](https://github.com/RinkyDinkyNooble/abza-shader-pack).
+<div style="background-color:#131a23;border:1px solid #2a3543;color:#e6ecf1"><p style="background-color:#2b37a6;color:#e6ecf1;font-size:13px"><strong>04 // CREDIT</strong></p><p style="color:#e6ecf1">An independent fork of <a style="color:#a3b1ff" href="https://www.curseforge.com/minecraft/shaders/sundial-lite" rel="nofollow">Sundial Lite</a> by GeForceLegend, under the same licence (GPL-3.0), not affiliated with or endorsed by them. Inspired by Complementary and Photon.</p></div>

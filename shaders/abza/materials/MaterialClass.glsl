@@ -12,6 +12,8 @@
 #ifndef ABZA_MATERIAL_CLASS_GLSL
 #define ABZA_MATERIAL_CLASS_GLSL
 
+#include "/abza/CompanionLink.glsl"
+
 #define METAL_BY_SOUND 0 // [0 1]
 
 #define ABZA_CLASS_POLISHED 4
@@ -30,8 +32,8 @@ int abzaMaterialClassOf(int blockId) {
 // Whether the mod's material table is bound and speaks this protocol
 bool abzaMaterialTableLinked() {
     #ifdef COMPANION_MATERIALS
-        uvec4 header = uvec4(round(texelFetch(scMaterials, ivec2(0), 0) * 255.0));
-        return header.x == 42u && header.y == 42u && header.z == 1u;
+        ivec4 header = ivec4(round(texelFetch(scMaterials, ivec2(0), 0) * 255.0));
+        return header.x == ABZA_SC_MATERIALS_MAGIC && abzaLinked(header.yz, ABZA_SC_MATERIALS_MAGIC, ABZA_SC_MATERIALS_PROTOCOL);
     #else
         return false;
     #endif

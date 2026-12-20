@@ -24,9 +24,7 @@ layout(location = 2) out vec4 texBuffer7;
 
 in vec2 texcoord;
 
-#define MOTION_BLUR_STRENGTH 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0]
-#define MOTION_BLUR_QUALITY 5 // [2 3 4 5 6 7 8 9 10]
-#define AVERAGE_EXPOSURE_CENTER_WEIGHT 1.0 // [0.0 0.5 1.0 1.2 1.4 1.6 1.8 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.2 5.4 5.6 5.8 6.0 6.2 6.4 6.6 6.8 7.0 7.2 7.4 7.6 7.8 8.0]
+#define AVERAGE_EXPOSURE_CENTER_WEIGHT 1.0 // [0.0 0.5 1.0 1.2 1.4 1.6 1.8 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.2 5.4 5.6 5.8 6.0 6.2 6.4 6.6 6.8 7.0 7.2 7.4]
 #define AVERAGE_EXPOSURE_BRIGHTER_TIME 0.5 // [0.25 0.5 0.75 1.0 1.5 2.0 3.0 4.0 6.0 8.0]
 #define AVERAGE_EXPOSURE_DARKER_TIME 0.5 // [0.5 1.0 1.5 2.0 3.0 4.0 6.0 8.0 10.0 15.0]
 #define AVERAGE_EXPOSURE_TENDENCY 1.0 // [0.01 0.02 0.04 0.07 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0 11.0 12.0 13.0 14.0 15.0 16.0 18.0 20.0 25.0 30.0 35.0 40.0 50.0]
@@ -34,6 +32,7 @@ in vec2 texcoord;
 #include "/settings/CloudSettings.glsl"
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 #include "/libs/Common.glsl"
 #include "/abza/lighting/Exposure.glsl"
 
@@ -98,15 +97,15 @@ float meterBrightness() {
     return max(brightest * pow(totalBrightness / totalWeight, AVERAGE_EXPOSURE_TENDENCY) * 600.0, 1e-6);
 }
 
-// Two brightness averages are kept: a quick one in texel (0, 0) and a slow one in texel (1, 0).
-// Each moves toward the metered brightness in log space, with a half-life in seconds per direction.
-float adaptBrightness(int slot, float brighterTime, float darkerTime) {
+// The next value of one of the two kept brightness averages. Each moves toward the metered brightness in log space, with a
+// half-life in seconds per direction.
+float adaptBrightness(ivec2 kept, float brighterTime, float darkerTime) {
     #ifdef ABZA_STEADY_EXPOSURE
         float currBrightness = abzaSteadyBrightness();
     #else
         float currBrightness = meterBrightness();
     #endif
-    float prevBrightness = uintBitsToFloat(texelFetch(colortex6, ivec2(slot, 0), 0).x);
+    float prevBrightness = uintBitsToFloat(texelFetch(colortex6, kept, 0).x);
     if (!(prevBrightness > 0.0) || isinf(prevBrightness)) {
         return currBrightness;
     }
@@ -152,11 +151,11 @@ void main() {
     texBuffer3.rgb *= 6.0;
 
     texBuffer7 = vec4(pow(currColor * 0.01, vec3(1.0 / 2.2)) * 10.0, uintBitsToFloat(texelFetch(colortex6, texel, 0).x));
-    if (texel == ivec2(0, 0)) {
-        texBuffer7.w = adaptBrightness(0, 0.25, 0.25);
+    if (texel == ABZA_KEPT_QUICK_BRIGHTNESS) {
+        texBuffer7.w = adaptBrightness(texel, 0.25, 0.25);
     }
-    if (texel == ivec2(1, 0)) {
-        texBuffer7.w = adaptBrightness(1, AVERAGE_EXPOSURE_BRIGHTER_TIME, AVERAGE_EXPOSURE_DARKER_TIME);
+    if (texel == ABZA_KEPT_SLOW_BRIGHTNESS) {
+        texBuffer7.w = adaptBrightness(texel, AVERAGE_EXPOSURE_BRIGHTER_TIME, AVERAGE_EXPOSURE_DARKER_TIME);
     }
 }
 

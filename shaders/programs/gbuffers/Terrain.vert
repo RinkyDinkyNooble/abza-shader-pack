@@ -42,7 +42,7 @@ flat out int material;
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
 
-uniform vec3 cameraPositionFract;
+#include "/abza/WorldPlace.glsl"
 
 void main() {
     color = gl_Color.rgb;

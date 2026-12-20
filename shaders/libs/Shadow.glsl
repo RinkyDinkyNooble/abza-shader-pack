@@ -1,6 +1,11 @@
 const int shadowMapResolution = 2048; // [64 128 256 512 1024 2048 4096 8192 16384]
 const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
 
+// Where a light casts shadows. Elsewhere no program may read the shadow map: Oculus draws one as soon as any does
+#if (defined SHADOW_AND_SKY && ABZA_DIRECT_LIGHT == 1) || defined END_FLASH
+    #define ABZA_SHADOWS
+#endif
+
 #if defined SHADOW_AND_SKY || defined END_FLASH
     vec3 worldPosToShadowCoordNoDistort(vec3 worldPos) {
         vec3 shadowCoord = mat3(shadowModelViewProj0, shadowModelViewProj1, shadowModelViewProj2) * worldPos + shadowModelViewProj3;
@@ -47,20 +52,28 @@ const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
         return caustic;
     }
 
-    #ifdef SHADOW_AND_SKY
-        float basicSunlight = (1.0 - sqrt(weatherStrength)) * 9.5 * SUNLIGHT_BRIGHTNESS;
-    #elif defined END_FLASH
-        float basicSunlight = 9.5 * SUNLIGHT_BRIGHTNESS;
-    #else
-        float basicSunlight = 0.0;
-    #endif
+    // The share of the solid shadow at a place in the shadow map that the local player's own model casts. Their hand and what is
+    // in it are drawn where that model stands, which turns with the view, so it casts none on them
+    float abzaOwnModelAt(vec2 shadowCoord) {
+        return 1.0 - textureLod(shadowcolor0, shadowCoord, 0.0).r;
+    }
 
+    // The sunlight left in this weather (0 to 1), before its colour; the End's flash has none
+    float abzaSunlight(float weather) {
+        #ifdef SHADOW_AND_SKY
+            return (1.0 - sqrt(weather)) * 9.5 * SUNLIGHT_BRIGHTNESS;
+        #else
+            return 9.5 * SUNLIGHT_BRIGHTNESS;
+        #endif
+    }
+
+    // held: the surface is the player's hand or in it
     void singleSampleShadow(
         vec3 worldPos, vec3 geoNormal, float NdotL, float smoothness, float porosity,
-        float skyLight, inout vec3 shadow, inout vec3 subsurfaceScattering
+        float skyLight, float weather, bool held, inout vec3 shadow, inout vec3 subsurfaceScattering
     ) {
         subsurfaceScattering *= clamp(SUBSERFACE_SCATTERING_STRENTGH * 1e+10, 0.0, 1.0);
-        if (weatherStrength < 0.999) {
+        if (weather < 0.999) {
             vec3 sssShadowCoord = worldPosToShadowCoordNoDistort(worldPos);
             float normalFactor = clamp(pow(max(NdotL, 0.0), pow2(1.0 - min(0.3, smoothness))), 0.0, 1.0);
             worldPos += geoNormal * ((length(worldPos) * 2e-3 + 2e-2) * (1.0 + sqrt(max(1.0 - NdotL, 0.0)))) * 4096.0 / realShadowMapResolution;
@@ -73,7 +86,11 @@ const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
             } else {
                 shadowCoord.z -= 4e-5;
                 float sssOffsetZ = sssShadowCoord.z - shadowCoord.z;
-                float rawShadow = textureLod(shadowtex0, shadowCoord, 0.0) * normalFactor;
+                float rawShadow = textureLod(shadowtex0, shadowCoord, 0.0);
+                if (held) {
+                    rawShadow = min(rawShadow + abzaOwnModelAt(shadowCoord.st), 1.0);
+                }
+                rawShadow *= normalFactor;
                 float subsurfaceScatteringWeight = (1.0 - rawShadow) * NdotL;
                 shadow *= vec3(rawShadow);
 

@@ -42,6 +42,7 @@ flat in int materialID;
 #define ABZA_WATER_BEHIND_WRITE
 #include "/abza/liquids/WaterBehind.glsl"
 #include "/abza/liquids/RainCover.glsl"
+#include "/abza/materials/GbufferSurface.glsl"
 #include "/abza/materials/MaterialClass.glsl"
 #define ABZA_LIQUID_SURFACES
 #include "/abza/liquids/Fluids.glsl"
@@ -77,9 +78,13 @@ void main() {
     rawData.emissive = 0.0;
     rawData.materialID = MAT_DEFAULT + MAT_WATER * float(materialID == 8192 || materialID == 8194);
     int liquidSlot = abzaLiquidSlotOf(materialID);
+    bool isLiquid = rawData.materialID == MAT_WATER;
     #ifdef COMPANION_FLUIDS
-        if (liquidSlot > 0 && abzaFluidsReady() && abzaLiquid(liquidSlot).look == ABZA_FLUID_LOOK_WATER) {
-            rawData.materialID = MAT_WATER;
+        if (liquidSlot > 0 && abzaFluidsReady()) {
+            isLiquid = true;
+            if (abzaLiquid(liquidSlot).look == ABZA_FLUID_LOOK_WATER) {
+                rawData.materialID = MAT_WATER;
+            }
         }
     #endif
     rawData.parallaxOffset = 0.0;
@@ -106,7 +111,7 @@ void main() {
 
     #ifdef MOD_LIGHT_DETECTION
         if (texlmcoord.p > 0.99999) {
-            rawData.emissive += step(rawData.emissive, 1e-3) * step(materialID, -0.5);
+            rawData.emissive += step(rawData.emissive, 1e-3) * step(float(materialID), -0.5);
         }
     #endif
 
@@ -122,17 +127,15 @@ void main() {
     if (liquidSlot > 0 && rawData.materialID != MAT_WATER) {
         liquidNormal = abzaLiquidSurface(rawData, materialID, mcPos, mat3(gbufferModelViewInverse) * tbnMatrix, texcoord);
     }
-    if (rainyStrength > 0.0) {
+    float rain = abzaRainAt(viewToWorldPos(viewPos));
+    // No puddles on molten and thick liquids
+    if (rain > 0.0 && (liquidSlot == 0 || rawData.materialID == MAT_WATER)) {
         float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), viewToWorldPos(viewPos), worldGeoNormal);
         if (rawData.materialID == MAT_WATER) {
             wetStrength = outdoor * clamp(abs(worldGeoNormal.y) * 10.0 - 0.1, 0.0, 1.0);
         }
         else {
-            #if RAIN_PUDDLE == 1
-                wetStrength = clamp(worldGeoNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
-            #elif RAIN_PUDDLE == 2
-                wetStrength = groundWetStrength(mcPos, worldGeoNormal.y, 0.0, outdoor);
-            #endif
+            wetStrength = abzaPuddles(mcPos, worldGeoNormal.y, 0.0, outdoor, rain);
         }
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
     }
@@ -143,8 +146,6 @@ void main() {
         rawData.normal = signI(dot(rawData.normal, rawData.geoNormal)) * rawData.normal;
         #if WATER_TYPE == 0
             rawData.albedo.rgb = color.rgb;
-        #else
-            rawData.albedo = albedoData;
         #endif
     #elif defined PHYSICS_OCEAN
         #ifndef PHYSICS_OCEAN_V2
@@ -154,8 +155,6 @@ void main() {
         rawData.normal = signI(dot(rawData.normal, rawData.geoNormal)) * rawData.normal;
         #if WATER_TYPE == 0
             rawData.albedo.rgb = color.rgb;
-        #else
-            rawData.albedo = albedoData;
         #endif
     #else
         #ifdef MC_NORMAL_MAP
@@ -178,11 +177,6 @@ void main() {
             else
         #endif
         {
-            #if WATER_TYPE == 1
-                if (rawData.materialID == MAT_WATER) {
-                    rawData.albedo = albedoData;
-                }
-            #endif
             #ifdef MC_NORMAL_MAP
                 rawData.normal = NORMAL_FORMAT(normalData.xyz);
                 rawData.normal.xy *= NORMAL_STRENGTH;
@@ -194,25 +188,13 @@ void main() {
             }
         }
 
-        vec3 rippleNormal = vec3(0.0, 0.0, 1.0);
-        #ifdef RAIN_RIPPLES
-            rippleNormal = rainRippleNormal(mcPos);
-            rippleNormal.xy *= viewDepthInv / (viewDepthInv + 0.1 * RIPPLE_FADE_SPEED);
-        #endif
-        rawData.normal.xy += rippleNormal.xy * wetStrength;
+        rawData.normal.xy += abzaRainRipples(mcPos, viewDepthInv).xy * wetStrength;
         rawData.normal = normalize(tbnMatrix * rawData.normal);
     #endif
 
     vec3 viewDir = viewPos.xyz * (-viewDepthInv);
-    float NdotV = dot(rawData.normal, viewDir);
-    vec3 edgeNormal = rawData.normal - viewDir * NdotV;
-    float curveStart = dot(viewDir, rawData.geoNormal);
-    curveStart += float(curveStart == 0.0) * 1e-6;
-    float weight = clamp(curveStart - curveStart * exp(NdotV / curveStart - 1.0), 0.0, 1.0);
-    weight = max(NdotV, curveStart) - weight;
-    rawData.normal = viewDir * weight + edgeNormal * sqrt(max(1.0 - weight * weight, 0.0) / max(dot(edgeNormal, edgeNormal), 1e-20));
-    float fadeFactor = viewDepthInv * curveStart * gbufferProjection[1].y * screenSize.y;
-    rawData.normal = mix(tbnMatrix[2], rawData.normal, fadeFactor / (fadeFactor + 0.2));
+    rawData.normal = abzaTowardViewer(rawData.normal, rawData.geoNormal, viewDir);
+    rawData.normal = abzaFlattenedFar(rawData.normal, rawData.geoNormal, viewDir, viewDepthInv);
     #ifdef PHYSICS_OCEAN
         rawData.geoNormal = gbufferModelView[1].xyz;
         rawData.geoNormal *= signI(worldGeoNormal.y);
@@ -223,8 +205,12 @@ void main() {
             clamp(rawData.lightmap * 500.0, 0.0, 1.0);
     #endif
 
+    if (isEyeInWater == 1 && rawData.materialID == MAT_DEFAULT && abzaDryBehind(viewToWorldPos(viewPos), worldGeoNormal, mat3(gbufferModelViewInverse) * viewPos)) {
+        rawData.materialID = MAT_DRY_GLASS;
+    }
+
     packUpGbufferDataSolid(rawData, gbufferData0, gbufferData1, gbufferData2);
-    abzaWaterBehind = abzaWaterBehindData(viewPos, rawData.lightmap.y, rawData.materialID == MAT_WATER, rawData.materialID == MAT_WATER ? liquidSlot : 0);
+    abzaWaterBehind = abzaWaterBehindData(viewPos, rawData.lightmap.y, isLiquid, liquidSlot);
 }
 
 /* RENDERTARGETS: 0,1,2,15 */

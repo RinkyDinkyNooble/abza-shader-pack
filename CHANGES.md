@@ -2,6 +2,40 @@
 
 ABZA Shader is based on Sundial Lite v1.2.0 by GeForceLegend (GPL-3.0). This file lists every change, newest first.
 
+## 4.1.0-beta (2026-12-20)
+
+This update is about fog and clouds. The three big ones need Shaders Companion 4.1.0-beta, are experimental, and are on in the mod's Max preset only:
+- **World-Space Fog**: mist lies in valleys and over water, leaves ridges clear and stays out of closed rooms, and light shafts cut through it. Rain and its haze are only where it rains. On Earth and Eden.
+- **Fluid Fog Dynamics**: near you the fog moves like air, around buildings and through open doors, and players, mobs and vehicles leave a wake.
+- **Volumetric Cloudscapes**: low clouds that mountains reach into and you can fly through.
+
+Also new:
+- **World-Synced Skies**: with the mod, everyone in a world sees the same clouds in the same place.
+- **Cloud quality** for realistic clouds, from Low to Extreme.
+- **Live Held-Item Lighting** (off by default, needs the mod): lamps, doors and windows light your hand and what it holds from their own side.
+- **Rough reflections** (Reflection screen): Soft light only gives concrete, worn metal and other rough blocks a plain glow in place of traced reflections, for slow computers.
+- The menu is easier to read: shorter descriptions in one layout, units on the buttons, and an Extra features screen for odd options. The Profile button reaches every preset. "ABZA modpack" is no preset any more, only its own switch.
+- The presets also set Half-resolution clouds, Half-resolution light shafts, Cloud in reflection, Reuse clouds in reflections and Entity PBR Materials, which they used to leave alone.
+- World-space reflections beside the mod's Surround Reflections now only adds yourself, and no longer takes 110 MB of video memory for blocks the mod shows already.
+
+If you play on the mod's Max preset, choose Max once more after the update: it has new options, so your saved settings show as Custom, without the fog and the clouds.
+
+Fixed:
+- Creepers and lit TNT flash white before they explode, and hurt mobs turn red.
+- Mobs and vehicles near you have soft shade again and darken the ground under them.
+- Experience orbs near lamps show again.
+- At a low sun, far hills cast shadows in every direction.
+- Reflections show the shade of clouds.
+- Glass and mirrors beside a step between two glass walls no longer turn see-through at shallow angles.
+- Liquids of other mods get darker in rain and keep their own fog behind glass, and a dry room behind stained glass looks dry from under water.
+- No trails or gaps in clouds while you fly, and no ghost of the old place after a teleport.
+- The item in your hand stays sharp while you look up and down.
+- The Nether, the End and Umbra run a little faster, as they no longer draw shadows nobody sees.
+
+Known in this beta:
+- Glossy reflections still leave a faint trail while you walk, most beside lamps.
+- Reflections on far water can flicker, most with the Sharp TAA style. "Distant wave smoothing" (Extra features, off by default) makes far water calmer and flatter.
+
 ## 4.0.0-beta (2026-12-06)
 
 - Distant Horizons is no longer supported; Shaders Companion's far terrain replaces it. Remove Distant Horizons when you update: this pack no longer works with it.

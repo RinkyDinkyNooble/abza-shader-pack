@@ -25,6 +25,7 @@ in vec2 texcoord;
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/GbufferData.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.st);
@@ -54,8 +55,8 @@ void main() {
         viewPos *= (1.0 - 2.0 * float(isHand));
     }
     uint data = floatBitsToUint(-viewPos.z);
-    if (texel.y < 1 && texel.x < 2) {
-        data = texel.x > 0 ? texelFetch(colortex6, ivec2(3, 0), 0).x : texelFetch(colortex6, ivec2(2, 0), 0).x;
+    if (abzaKeptTexel(texel, ABZA_KEPT_LENS_TEXELS)) {
+        data = texelFetch(colortex6, texel - ABZA_KEPT_LENS_SWAY + ABZA_KEPT_HAND_SWAY, 0).x;
     }
     texBuffer6 = data;
 }

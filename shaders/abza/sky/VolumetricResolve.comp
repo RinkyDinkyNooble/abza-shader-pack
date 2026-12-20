@@ -1,0 +1,113 @@
+//
+//  ABZA Shader: volumetric light and fog at half resolution (composite5_b, before composite5): this frame's march
+//  (composite5_a, abza/sky/VolumetricPass.comp) blended with the previous frames'
+//
+
+#define ABZA_NAN_NO_WRAP
+#include "/abza/debug/NanDebug.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(0.5, 0.5);
+
+#define ABZA_VL_RESOLVE
+
+#include "/abza/sky/VolumetricSettings.glsl"
+#include "/settings/GlobalSettings.glsl"
+#include "/libs/Uniform.glsl"
+#include "/libs/Common.glsl"
+#include "/libs/GbufferData.glsl"
+#include "/abza/sky/VolumetricBuffers.glsl"
+#include "/abza/temporal/History.glsl"
+
+// Share of the previous frames' result in each new half-resolution texel: at rest, and where the camera's movement shifts
+// the fog on screen (abzaHistoryHold)
+const float abzaVLHistoryWeight = 0.85;
+const float abzaVLMovingWeight = 0.7;
+// How far from the mean of this frame's march around a texel its history may lie there, in standard deviations
+const float abzaVLHistorySpread = 0.6;
+
+// The previous frame's light and transmittance for a ray, reprojected at the mean distance its light comes from, and their
+// weight (0 to 1). Texels with another march length (another surface) or from another frame are left out. slide: as
+// abzaHistoryPlace gives it
+float abzaVLHistory(vec3 worldDir, float meanDistance, float marchLength, out vec4 history, out float slide) {
+    history = vec4(0.0);
+    vec3 worldPos = gbufferModelViewInverse[3].xyz + worldDir * clamp(meanDistance, 0.5, 8192.0);
+    vec2 prevCoord;
+    if (!abzaHistoryPlace(worldPos, vec3(0.0), screenSize * 0.5, prevCoord, slide)) {
+        return 0.0;
+    }
+    vec2 halfPos = (prevCoord * screenSize - 0.5) * 0.5;
+    ivec2 corner = ivec2(floor(halfPos));
+    vec2 blend = halfPos - vec2(corner);
+    ivec2 lastTexel = ivec2(screenSize * 0.5) - 1;
+    float prevTag = abzaVLFrameTag(frameCounter - 1);
+    float totalWeight = 0.0;
+    for (int i = 0; i < 4; i++) {
+        ivec2 offset = ivec2(i & 1, i >> 1);
+        ivec2 texel = clamp(corner + offset, ivec2(0), lastTexel);
+        vec4 prevLight = abzaVLFetch(texel, false);
+        vec4 prevInfo = abzaVLInfoFetch(texel, false);
+        if (!abzaHistorySound(prevLight) || !abzaHistorySound(prevInfo)) {
+            continue;
+        }
+        float weight = abzaCornerWeight(blend, offset) * float(abs(prevInfo.g - prevTag) < 0.5) * abzaVLLengthMatch(prevInfo.r, marchLength);
+        history += prevLight * weight;
+        totalWeight += weight;
+    }
+    if (totalWeight < 1e-3) {
+        return 0.0;
+    }
+    history /= totalWeight;
+    return min(totalWeight, 1.0);
+}
+
+void main() {
+    #if defined ABZA_HALF_RES_VL && defined VOLUMETRIC_LIGHT && (defined SHADOW_AND_SKY || defined END_FLASH)
+        ivec2 halfTexel = ivec2(gl_GlobalInvocationID.xy);
+        ivec2 lastTexel = ivec2(screenSize * 0.5) - 1;
+        if (any(greaterThan(halfTexel, lastTexel))) {
+            return;
+        }
+        vec2 distances;
+        vec4 light = abzaVLFetchRaw(halfTexel, distances);
+        // This frame's march around the texel, as far as it ends on the same surface: its mean, weighted toward the texel,
+        // and its spread
+        vec4 sum = vec4(0.0);
+        vec4 squares = vec4(0.0);
+        float total = 0.0;
+        for (int i = 0; i < 25; i++) {
+            ivec2 offset = ivec2(i % 5, i / 5) - 2;
+            ivec2 texel = halfTexel + offset;
+            if (any(lessThan(texel, ivec2(0))) || any(greaterThan(texel, lastTexel))) {
+                continue;
+            }
+            vec2 aroundDistances;
+            vec4 around = abzaVLFetchRaw(texel, aroundDistances);
+            // (1, 2, 2, 2, 1 each way: every offset of the march's 4 x 4 texels counts alike)
+            vec2 axisWeight = min(3.0 - abs(vec2(offset)), 2.0);
+            float weight = axisWeight.x * axisWeight.y * abzaVLLengthMatch(aroundDistances.x, distances.x);
+            sum += around * weight;
+            squares += around * around * weight;
+            total += weight;
+        }
+        vec4 mean = sum / total;
+        vec4 spread = sqrt(max(squares / total - mean * mean, vec4(0.0)));
+
+        vec2 coord = (vec2(halfTexel * 2) + 0.5) * texelSize;
+        vec3 worldDir = normalize(mat3(gbufferModelViewInverse) * screenToViewPos(coord, 1.0));
+        vec4 history;
+        float slide;
+        float weight = abzaVLHistory(worldDir, distances.y, distances.x, history, slide);
+        float keep = 0.0;
+        if (weight > 0.0) {
+            float trust;
+            spread *= abzaVLHistorySpread;
+            history = abzaHistoryBoxHold(AbzaHistoryBox(mean - spread, mean + spread), history, slide, trust);
+            keep = mix(abzaVLHistoryWeight, abzaVLMovingWeight, abzaHistoryHold(slide)) * weight * trust;
+        }
+        // The less of the history counts, the more the march's noise is averaged over the texels around in its place
+        light = mix(light, mean, clamp((abzaVLHistoryWeight - keep) / (abzaVLHistoryWeight - abzaVLMovingWeight), 0.0, 1.0));
+        light = mix(light, history, keep);
+        abzaVLStore(halfTexel, light);
+    #endif
+}

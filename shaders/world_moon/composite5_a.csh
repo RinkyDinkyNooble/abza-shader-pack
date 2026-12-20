@@ -3,6 +3,8 @@
 #define ABZA_WORLD
 #define ABZA_WORLD_MOON
 
+#define ABZA_PLACE_WEATHER
+
 #define SHADOW_AND_SKY
 #define BASIC_LIGHT 3e-4
 

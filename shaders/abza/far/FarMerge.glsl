@@ -13,6 +13,7 @@
 
 #include "/abza/liquids/Fluids.glsl"
 #include "/abza/materials/TerrainRules.glsl"
+#include "/abza/materials/SeenSurface.glsl"
 
 uniform sampler2D scFarAlbedo;
 uniform sampler2D scFarData;
@@ -53,11 +54,12 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
     data0 = vec4(0.0);
     data1 = vec4(0.0);
     data2 = vec4(0.0);
-    float depth = texelFetch(scFarDepth, texel, 0).r;
+    ivec2 layerTexel = abzaFarLayerTexel(texel);
+    float depth = texelFetch(scFarDepth, layerTexel, 0).r;
     if (depth >= 1.0) {
         return false;
     }
-    AbzaFarTexel far = abzaFarTexel(texelFetch(scFarAlbedo, texel, 0), texelFetch(scFarData, texel, 0));
+    AbzaFarTexel far = abzaFarTexel(texelFetch(scFarAlbedo, layerTexel, 0), texelFetch(scFarData, layerTexel, 0));
     vec3 viewPos = abzaFarViewPos(texel, depth);
     vec3 worldPos = viewToWorldPos(viewPos);
     vec3 mcPos = worldPos + cameraPosition;
@@ -125,15 +127,10 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         }
     #endif
 
-    if (rainyStrength > 0.0 && far.emission < 0.5) {
-        float wetStrength = 0.0;
+    float rain = abzaRainAt(worldPos);
+    if (rain > 0.0 && far.emission < 0.5 && abzaLiquidSlotOf(material) == 0) {
         float outdoor = clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0);
-        #if RAIN_PUDDLE == 1
-            wetStrength = clamp(far.worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
-        #elif RAIN_PUDDLE == 2
-            wetStrength = groundWetStrength(mcPos, far.worldNormal.y, 0.0, outdoor);
-        #endif
-        rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
+        rawData.smoothness += (1.0 - rawData.smoothness) * abzaPuddles(mcPos, far.worldNormal.y, 0.0, outdoor, rain);
     }
 
     packUpGbufferDataSolid(rawData, data0, data1, data2);
@@ -149,11 +146,12 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         data1 = vec4(0.0);
         data2 = vec4(0.0);
         waterSlot = 0;
-        float depth = texelFetch(scFarDepth, texel, 0).g;
+        ivec2 layerTexel = abzaFarLayerTexel(texel);
+        float depth = texelFetch(scFarDepth, layerTexel, 0).g;
         if (depth >= 1.0) {
             return false;
         }
-        AbzaFarTexel far = abzaFarTexel(texelFetch(scFarTranslucentAlbedo, texel, 0), texelFetch(scFarTranslucentData, texel, 0));
+        AbzaFarTexel far = abzaFarTexel(texelFetch(scFarTranslucentAlbedo, layerTexel, 0), texelFetch(scFarTranslucentData, layerTexel, 0));
         vec3 viewPos = abzaFarViewPos(texel, depth);
         vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
         int material = far.material;
@@ -169,10 +167,10 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         #endif
 
         // A tangent frame from the face's normal. Water's side faces (the far terrain's one-block steps
-        // between detail levels, waterfalls) are shaded as its surface, so a step doesn't show as a dark line; a modded
-        // liquid's falls stay upright, as the chunk terrain draws them
+        // between detail levels, waterfalls) are shaded as its surface where the camera looks down on them, so a step
+        // doesn't show as a dark line; a modded liquid's falls stay upright, as the chunk terrain draws them
         vec3 n = far.worldNormal;
-        if (material == 8192 && abs(n.y) < 0.5) {
+        if (material == 8192 && abs(n.y) < 0.5 && viewToWorldPos(viewPos).y < 0.0) {
             n = vec3(0.0, 1.0, 0.0);
         }
         mat3 tbnMatrix = mat3(
@@ -198,19 +196,10 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         rawData.parallaxOffset = 0.0;
         rawData.depth = 0.0;
 
-        float wetStrength = 0.0;
-        if (rainyStrength > 0.0) {
+        float rain = abzaRainAt(viewToWorldPos(viewPos));
+        if (rain > 0.0 && (water || abzaLiquidSlotOf(material) == 0)) {
             float outdoor = clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0);
-            if (water) {
-                wetStrength = outdoor * clamp(abs(n.y) * 10.0 - 0.1, 0.0, 1.0);
-            }
-            else {
-                #if RAIN_PUDDLE == 1
-                    wetStrength = clamp(n.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
-                #elif RAIN_PUDDLE == 2
-                    wetStrength = groundWetStrength(mcPos, n.y, 0.0, outdoor);
-                #endif
-            }
+            float wetStrength = water ? outdoor * clamp(abs(n.y) * 10.0 - 0.1, 0.0, 1.0) : abzaPuddles(mcPos, n.y, 0.0, outdoor, rain);
             rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
         }
 
@@ -218,24 +207,16 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
         float viewDistance = length(viewPos);
         float viewDepthInv = 1.0 / viewDistance;
         vec3 viewDir = viewPos * (-viewDepthInv);
-        float curveStart = dot(viewDir, tbnMatrix[2]);
         #if WATER_TYPE == 0
             if (water) {
                 // The water a pixel covers, from its distance and the angle it sees the surface at (no derivatives here)
-                float waveFootprint = viewDistance * 2.0 / (gbufferProjection[1].y * screenSize.y * max(abs(curveStart), 0.05));
+                float waveFootprint = viewDistance * 2.0 / (gbufferProjection[1].y * screenSize.y * max(abs(dot(viewDir, tbnMatrix[2])), 0.05));
                 vec3 tangentDir = transpose(tbnMatrix) * viewPos;
                 normal = normalize(tbnMatrix * abzaWaterSurfaceWave(mcPos / 32.0, tangentDir, waveFootprint));
             }
         #endif
-        float NdotV = dot(normal, viewDir);
-        vec3 edgeNormal = normal - viewDir * NdotV;
-        curveStart += float(curveStart == 0.0) * 1e-6;
-        float weight = clamp(curveStart - curveStart * exp(NdotV / curveStart - 1.0), 0.0, 1.0);
-        weight = max(NdotV, curveStart) - weight;
-        normal = viewDir * weight + edgeNormal * sqrt(max(1.0 - weight * weight, 0.0) / max(dot(edgeNormal, edgeNormal), 1e-20));
-        float fadeFactor = viewDepthInv * curveStart * gbufferProjection[1].y * screenSize.y;
-        normal = mix(tbnMatrix[2], normal, fadeFactor / (fadeFactor + 0.2));
-        rawData.normal = normal;
+        normal = abzaTowardViewer(normal, tbnMatrix[2], viewDir);
+        rawData.normal = abzaFlattenedFar(normal, tbnMatrix[2], viewDir, viewDepthInv);
 
         packUpGbufferDataSolid(rawData, data0, data1, data2);
         return true;

@@ -1,0 +1,126 @@
+//
+//  ABZA Shader: realistic clouds at half resolution, this frame's march (deferred13_a; abza/sky/CloudPass.frag blends it
+//  with the frames before)
+//
+
+#define ABZA_NAN_NO_WRAP
+#include "/abza/debug/NanDebug.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(0.5, 0.5);
+
+#define ABZA_CLOUD_MARCH
+#define ABZA_CC_ROOMS
+
+#include "/settings/CloudSettings.glsl"
+#include "/settings/GlobalSettings.glsl"
+
+vec4 abzaPixel = vec4(0.0);
+#define CLOUD_PIXEL abzaPixel
+
+#include "/libs/Uniform.glsl"
+#include "/libs/Common.glsl"
+#include "/libs/Atmosphere.glsl"
+#include "/libs/Cloud.glsl"
+#include "/libs/GbufferData.glsl"
+#include "/abza/sky/HalfClouds.glsl"
+
+layout(rgba16f) uniform writeonly image2D abzaCloudRaw;
+layout(rgba16f) uniform writeonly image2D abzaCloudRawInfo;
+
+shared vec3 abzaSharedSkyColorUp;
+
+// A half-resolution texel's ray: its direction, planetIntersectionData, the surface that ends its march (0 for none) and
+// how far it goes. False where surfaces hide every cloud on it.
+bool abzaCloudRay(ivec2 halfTexel, out vec3 worldDir, out vec4 intersectionData, out float backDepth, out float reach) {
+    vec2 coord = (vec2(halfTexel) + 0.5) * 2.0 * texelSize;
+    worldDir = normalize(mat3(gbufferModelViewInverse) * screenToViewPos(coord, 1.0));
+    intersectionData = planetIntersectionData(gbufferModelViewInverse[3].xyz, worldDir);
+    backDepth = 0.0;
+    reach = ABZA_CLOUD_DEPTH_MAX;
+    float surface;
+    if (abzaCloudsHidden(halfTexel * 2, surface)) {
+        return false;
+    }
+    #ifdef ABZA_COMPANION_CLOUDS
+        // Shaders Companion's layer reaches down among the terrain: the march ends at the surface behind, but goes on past
+        // one near the camera (what it hides now may show next frame)
+        float start, end;
+        if (abzaCompanionClouds() && surface > ABZA_CLOUD_NEAR_SURFACE
+            && abzaCCLayerSpan(gbufferModelViewInverse[3].xyz, worldDir, intersectionData.z, start, end) && surface < end) {
+            backDepth = surface;
+            reach = min(surface, ABZA_CLOUD_DEPTH_MAX);
+        }
+    #endif
+    return true;
+}
+
+void main() {
+    #ifdef ABZA_HALF_RES_CLOUDS
+        #if ABZA_AIR == 1
+            if (gl_LocalInvocationIndex == 0u) {
+                abzaSharedSkyColorUp = atmosphereScatteringUp(sunDirection.y, 30.0);
+            }
+            barrier();
+            vec3 skyColorUp = abzaSharedSkyColorUp;
+        #else
+            const vec3 skyColorUp = vec3(0.0);
+        #endif
+
+        if (gl_GlobalInvocationID.xy == uvec2(0u)) {
+            vec2 wind = vec2(0.0);
+            #ifdef ABZA_COMPANION_CLOUDS
+                wind = abzaCompanionClouds() ? texelFetch(scCloudsInfo, ivec2(1, 0), 0).xy : wind;
+            #endif
+            abzaCloudDriftStates[frameCounter & 1] = vec4(wind, ABZA_CLOUD_TIME, float(frameCounter));
+        }
+
+        ivec2 size = ivec2(screenSize * 0.5);
+        ivec2 halfTexel = ivec2(gl_GlobalInvocationID.xy);
+        vec3 worldDir;
+        vec4 intersectionData;
+        float backDepth, reach;
+        #ifdef ABZA_COMPANION_CLOUDS
+            if (abzaCompanionClouds() && abzaCCCarries()) {
+                // A checkerboard of the texels, the other half of them each frame; the ones between only get their ray's
+                // reach
+                halfTexel.x = halfTexel.x * 2 + ((halfTexel.y + frameCounter) & 1);
+                ivec2 between = halfTexel ^ ivec2(1, 0);
+                if (all(lessThan(between, size))) {
+                    bool seen = abzaCloudRay(between, worldDir, intersectionData, backDepth, reach);
+                    imageStore(abzaCloudRaw, between, vec4(0.0));
+                    imageStore(abzaCloudRawInfo, between, vec4(-1.0, -1.0, reach, seen ? ABZA_CLOUD_CARRIED : ABZA_CLOUD_HIDDEN));
+                }
+            }
+        #endif
+        if (any(greaterThanEqual(halfTexel, size))) {
+            return;
+        }
+        if (!abzaCloudRay(halfTexel, worldDir, intersectionData, backDepth, reach)) {
+            imageStore(abzaCloudRaw, halfTexel, vec4(0.0));
+            imageStore(abzaCloudRawInfo, halfTexel, vec4(-1.0, -1.0, reach, ABZA_CLOUD_HIDDEN));
+            return;
+        }
+        abzaPixel = vec4(vec2(halfTexel) + 0.5, 0.0, 1.0);
+        // The atmosphere in front of the clouds, only for a ray that reaches them (sampleClouds reads it only then)
+        vec3 atmosphere = vec3(0.0);
+        #if ABZA_AIR == 1
+            if (abzaCloudLayerHit(gbufferModelViewInverse[3].xyz, worldDir, intersectionData.xyz)) {
+                singleAtmosphereScattering(vec3(0.0), gbufferModelViewInverse[3].xyz, worldDir, sunDirection, intersectionData, skyColorUp, (30.0), atmosphere);
+            }
+        #endif
+        float cloudDepth;
+        vec4 clouds = sampleClouds(
+            vec3(0.0), atmosphere, gbufferModelViewInverse[3].xyz, worldDir, shadowDirection, sunDirection, skyColorUp, intersectionData.xyz, backDepth, cloudDepth
+        );
+        vec4 light = vec4(clouds.rgb, abzaCloudBlend);
+        vec4 info = vec4(min(abzaCloudDepths, vec2(ABZA_CLOUD_DEPTH_MAX)), reach, ABZA_CLOUD_MARCHED);
+        #ifdef NAN_DEBUG_VIEW
+            if (abzaNanBad(light) || abzaNanBad(info)) {
+                abzaNanMark(halfTexel * 2, 2, 6);
+            }
+        #endif
+        imageStore(abzaCloudRaw, halfTexel, light);
+        imageStore(abzaCloudRawInfo, halfTexel, info);
+    #endif
+}

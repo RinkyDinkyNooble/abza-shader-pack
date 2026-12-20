@@ -1,10 +1,9 @@
 //
-//  ABZA Shader: rough and faint reflections traced by fewer pixels (feature 3 of the 2.0 plan: roughness drives
-//  resolution). A rough reflection is blurred over up to about 40 pixels by the reflection filter (Composite1 to 3)
-//  and a faint one adds little, so each frame only some tiles of 8 x 8 pixels trace them (a half or a quarter, in
-//  turn) and Composite1 gives the other tiles' pixels the result of the same place in the tracing tile, 8 pixels
-//  away, before the filter. The reflection keeps its full physical strength; only the number of rays changes. Water,
-//  glass, the hand, smooth surfaces and pixels whose tracer shows another surface trace for themselves.
+//  ABZA Shader: rough and faint reflections traced by fewer pixels. A rough reflection is blurred over many pixels by the
+//  reflection filter (Composite1 to 3) and a faint one adds little, so each frame only some tiles of 8 x 8 pixels trace them
+//  (a half or a quarter, in turn) and Composite1 gives the other tiles' pixels the result of the same place in the tracing tile,
+//  8 pixels away, where they have kept none of their own. The reflection keeps its full physical strength; only the number of
+//  rays changes. Water, glass, the hand, smooth surfaces and pixels whose tracer shows another surface trace for themselves.
 //
 
 #ifndef ABZA_REFLECTION_RATE_GLSL
@@ -12,14 +11,13 @@
 
 #define ROUGH_REFLECTION_RATE 2 // [1 2 4]
 
-#if ROUGH_REFLECTION_RATE > 1
-    // Composite0 writes this reflection depth (colortex4.w) where the group's tracer answers for the pixel
-    #define ABZA_REFLECTION_SHARED -1.0
+// Composite0 writes this reflection depth (abzaRA's a) where the group's tracer answers for the pixel
+#define ABZA_REFLECTION_SHARED -1.0
 
+#if ROUGH_REFLECTION_RATE > 1
     // The pixel that traces for texel this frame: the same place in the tile of 8 x 8 pixels whose turn it is in
     // texel's block of 2 x 1 (rate 2) or 2 x 2 tiles (rate 4). Whole tiles trace or wait together, so the GPU's groups
-    // of 32 pixels skip together (one tracing pixel in a group keeps the whole group busy: a tracer per 2 x 2 pixels
-    // saved nothing). Blocks take turns starting at different tiles; every pixel traces every 2 (or 4) frames.
+    // of pixels skip together. Blocks take turns starting at different tiles; every pixel traces every 2 (or 4) frames.
     ivec2 abzaReflectionTracer(ivec2 texel) {
         ivec2 tile = texel >> 3;
         #if ROUGH_REFLECTION_RATE == 4
@@ -48,7 +46,7 @@
     // smoothness, metal and depth alike), so its reflection is this pixel's too
     bool abzaReflectionLeftToTracer(ivec2 texel, GbufferData data, bool shareable) {
         ivec2 tracer = abzaReflectionTracer(texel);
-        if (!shareable || tracer == texel || data.materialID == MAT_HAND || any(greaterThanEqual(tracer, ivec2(screenSize)))) {
+        if (!shareable || tracer == texel || data.materialID == MAT_HAND || any(greaterThanEqual(tracer, ivec2(screenSize * screenEdge)))) {
             return false;
         }
         float depth = texelFetch(depthtex1, texel, 0).r;

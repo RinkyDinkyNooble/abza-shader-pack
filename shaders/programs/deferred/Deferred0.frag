@@ -23,7 +23,7 @@
 layout(location = 0) out vec4 texBuffer0;
 layout(location = 1) out vec4 texBuffer5;
 layout(location = 2) out uint texBuffer6;
-layout(location = 3) out float texBuffer10;
+layout(location = 3) out vec4 texBuffer10;
 layout(location = 4) out vec2 texBuffer12;
 
 in vec2 texcoord;
@@ -35,6 +35,9 @@ in vec2 temporalHandRotation;
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
 #include "/abza/lighting/AO.glsl"
+#define ABZA_ENTITY_SHADE_TRACE
+#include "/abza/lighting/EntityShade.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 #if SR_ENABLE && SR_ALGO_SUPPORTS_JITTER
     uniform vec2 SRPreviousJitterOffset;
@@ -117,7 +120,7 @@ vec4 prevVisibilityBitmask(vec2 prevCoord, vec3 prevWorldPos, vec3 geoNormal, in
     vec4 dataAccum = vec4(0.0);
     float framesAccum = 0.0;
     float weightAccum = 0.0;
-    abzaCreaseHistory = 0.0;
+    abzaCreaseHistory = vec2(0.0);
     float sampleOffsetX = -0.5;
     for (int i = 0; i < 2; i++) {
         float sampleOffsetY = -0.5;
@@ -150,6 +153,7 @@ void main() {
     #endif
     vec4 prevData = vec4(0.0);
     float prevFrames = 0.0;
+    float entityShadeNow = 0.0;
     if (abs(gbufferData.depth) < 0.999999) {
         bool isHand = gbufferData.materialID == MAT_HAND;
         float handDepth = gbufferData.depth / MC_HAND_DEPTH - 0.5 / MC_HAND_DEPTH + 0.5;
@@ -186,22 +190,26 @@ void main() {
                 prevData = prevVisibilityBitmask(prevCoord, prevViewPos, worldGeoNormal, prevFrames);
             }
         }
+        #ifdef ABZA_ENTITY_SHADE
+            abzaCreaseHistory.g = isHand || gbufferData.depth < 0.0 ? 0.0 : abzaEntityShadeKept(viewPos, gbufferData.geoNormal, abzaCreaseHistory.g, prevFrames);
+            entityShadeNow = abzaEntityShadeNow;
+        #endif
     }
     // The depth's lowest bit marks the selection outline (Deferred11, Deferred12); colortex2 isn't cleared, so only on this frame's geometry
     bool isLine = gbufferData.materialID == MAT_LINE && gbufferData.depth >= 0.0 && gbufferData.depth < 1.0;
     gbufferData.depth = uintBitsToFloat((floatBitsToUint(gbufferData.depth) & ~1u) | uint(isLine));
-    if (texel.y < 1 && texel.x < 4) {
-        if (texel.x > 1) {
-            gbufferData.depth = texel.x > 2 ? prevHandAnimation.y : prevHandAnimation.x;
+    if (abzaKeptTexel(texel, ABZA_KEPT_HAND_TEXELS)) {
+        if (texel.x >= ABZA_KEPT_HAND_SWAY.x) {
+            gbufferData.depth = texel.x > ABZA_KEPT_HAND_SWAY.x ? prevHandAnimation.y : prevHandAnimation.x;
         } else {
-            gbufferData.depth = texel.x == 0 ? temporalHandRotation.x : temporalHandRotation.y;
+            gbufferData.depth = texel.x == ABZA_KEPT_HAND_TURN.x ? temporalHandRotation.x : temporalHandRotation.y;
             gbufferData.depth = mod(gbufferData.depth + PI, 2.0 * PI) - PI;
         }
     }
     texBuffer0 = vec4(texelFetch(colortex0, texel, 0).rgb, clamp(prevFrames / 255.0 + 1.0 / 255.0, 0.0, 1.0));
     texBuffer5 = prevData;
     texBuffer6 = floatBitsToUint(gbufferData.depth);
-    texBuffer10 = abzaCreaseHistory;
+    texBuffer10 = vec4(abzaCreaseHistory, entityShadeNow, 0.0);
     texBuffer12 = abzaEntityCoordData.xy;
 }
 

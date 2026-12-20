@@ -11,177 +11,214 @@
     #define ABZA_COMPANION_DEBUG_VIEW
 #endif
 
+#include "/abza/reflections/RoughSource.glsl"
+
+// Smoothness from which a block mirrors: a ray nothing is known about takes the surface's own sky light there
+#define ABZA_MIRROR_SMOOTHNESS 0.92
+
+#include "/abza/reflections/SurfaceLight.glsl"
+#include "/abza/reflections/ViewMaterial.glsl"
 #include "/abza/reflections/Voxels.glsl"
+#include "/abza/reflections/PlayerModel.glsl"
 #include "/abza/reflections/Companion.glsl"
 #include "/abza/reflections/Mirror.glsl"
 #ifdef ABZA_COMPANION
-    #include "/abza/lattice/Lattice.glsl"
+    #include "/abza/reflections/LatticeLight.glsl"
 
-    // Albedo taken for a surface found in the lattice, which holds no colours
-    #define ABZA_LATTICE_ALBEDO 0.3
-
-    // Colour of a light-emitting block found in the lattice where the cube doesn't show it: the block light's hue,
-    // halfway to white
-    vec3 abzaLatticeLampColor() {
-        return 0.6 * mix(vec3(1.0), commonLightColor / max(commonLightColor.r, max(commonLightColor.g, max(commonLightColor.b, 1e-3))), 0.5);
-    }
-
-    // Solid matter in a reflection ray's way in Shaders Companion's lattice, within 24 blocks of a point relative to the
-    // camera on a surface with normal worldGeoNormal: on a hit returns the distance travelled (color.w) and, where the
-    // cube shows the surface there, inCube with the cube's atlas coordinate and surface point for abzaCompanionShade;
-    // elsewhere a surface lit by the light in front of it (with its material class's values when it has one) plus the
-    // glow of a block that gives light
-    bool abzaLatticeReflection(vec3 worldPos, vec3 worldGeoNormal, vec3 worldDir, out vec4 color, out bool inCube, out vec2 cubeCoord, out vec3 cubePos) {
+    // Solid matter in a reflection ray's way in Shaders Companion's lattice, from a point relative to the camera on a surface
+    // with normal worldGeoNormal: within 24 blocks, the ray counting as clear once it climbs under open sky, where the cube
+    // shows open sky in its way (open); else within 48 blocks, to its end. On a hit returns the distance travelled (color.w)
+    // and, where the cube shows the surface there, inCube with the cube's atlas coordinate and surface point for
+    // abzaCompanionShade; elsewhere abzaLatticeLit's light. ends: the cell the ray left the lattice in without a hit (0 where
+    // there is none). panes: the walk looks for the first pane of glass too (abzaLatticePane); behindPane: the ray goes on
+    // behind a pane, where the cube sees nothing
+    bool abzaLatticeReflection(vec3 worldPos, vec3 worldGeoNormal, vec3 worldDir, bool open, bool panes, bool behindPane, out vec4 color, out bool inCube, out vec2 cubeCoord, out vec3 cubePos, out uint ends) {
         color = vec4(0.0);
         inCube = false;
         cubeCoord = vec2(0.0);
         cubePos = vec3(0.0);
+        ends = 0u;
         if (!abzaLatticeStart()) {
             return false;
         }
         vec3 start = worldPos + worldGeoNormal * 0.25;
         float distance;
         vec3 normal;
-        uint front;
         uint hit;
-        if (abzaLatticeBlocked(start, worldDir, 24.0, 48, distance, normal, front, hit) != 1) {
+        ivec3 block;
+        int mode = panes ? (open ? ABZA_LATTICE_WALK_PANES : ABZA_LATTICE_WALK_PANES_TO_END) : (open ? ABZA_LATTICE_WALK_SOLID : ABZA_LATTICE_WALK_SOLID_TO_END);
+        if (abzaLatticeWalk(start, worldDir, open ? 24.0 : 48.0, open ? 48 : 96, mode, 0.0, distance, normal, ends, hit, block) != 1) {
             return false;
         }
         normal = dot(normal, normal) > 0.5 ? normal : -worldDir;
-        float blockLevel = float(front & 15u) / 15.0;
-        float skyLevel = float((front >> 4) & 15u) / 15.0;
         vec3 hitPos = start + worldDir * distance;
-        if (abzaCompanionLinked() && abzaCompanionSurfaceAt(hitPos - worldDir * 0.02, cubeCoord, cubePos)) {
-            inCube = true;
-            color.w = distance + 0.25;
-            return true;
+        color.w = distance + 0.25;
+        inCube = !behindPane && abzaCompanionLinked() && abzaCompanionSurfaceAt(hitPos - worldDir * 0.02, cubeCoord, cubePos);
+        if (!inCube) {
+            color.rgb = abzaLatticeLit(hitPos, normal, worldDir, ends, hit, abzaLatticeColoursStart() ? abzaLatticeColours(block + cameraPositionInt) : 0u);
         }
-        vec3 glow = float((hit >> 8) & 15u) / 15.0 * PBR_BRIGHTNESS * PI * abzaLatticeLampColor();
-        float ambientShade;
-        float directShade;
-        abzaLatticeShade(hitPos, normal, ambientShade, directShade);
-        #ifdef COMPANION_MATERIALS
-            AbzaViewMaterial material;
-            if (abzaViewMaterial(int((hit >> 16) & 0xFFFu), vec3(ABZA_LATTICE_ALBEDO), material)) {
-                color = vec4(abzaViewClassedLight(material, vec3(ABZA_LATTICE_ALBEDO), normal, worldDir, hitPos, blockLevel, skyLevel, ambientShade, directShade) + glow, distance + 0.25);
-                return true;
-            }
-        #endif
-        color = vec4(ABZA_LATTICE_ALBEDO * abzaSurfaceLight(blockLevel, skyLevel, hitPos, normal, 0.0, ambientShade, directShade) + glow, distance + 0.25);
         return true;
     }
 #endif
 
-#if defined ABZA_WSR || defined ABZA_COMPANION || defined ABZA_MIRROR
-    #define ABZA_OFFSCREEN_REFLECTION
-
-    // Whether the hand's and held items' rays go through the cube and the lattice instead of screen-space steps
-    // (COMPANION_HELD_ITEMS): the cube leaves the local player out, so a ray from the hand finds what is around the
-    // camera; the voxel copy of the world holds the player, so not with it
-    #define ABZA_HELD_OFFSCREEN false
-    #ifdef COMPANION_HELD_ITEMS
-        #if defined ABZA_COMPANION && !defined ABZA_WSR
-            #undef ABZA_HELD_OFFSCREEN
-            #define ABZA_HELD_OFFSCREEN true
-        #endif
+// Whether the hand's and held items' rays go through the cube and the lattice instead of screen-space steps
+// (COMPANION_HELD_ITEMS): the cube leaves the local player out, so a ray from the hand finds what is around the camera
+#define ABZA_HELD_OFFSCREEN false
+#ifdef COMPANION_HELD_ITEMS
+    #ifdef ABZA_COMPANION
+        #undef ABZA_HELD_OFFSCREEN
+        #define ABZA_HELD_OFFSCREEN true
     #endif
+#endif
 
-    // For a reflection ray from a point in view space, before screen-space reflection: the companion mod's mirror view,
-    // when the point lies on its plane. Returns 1 on a hit (lit colour and distance travelled in color), 0 for open sky,
-    // -1 when it doesn't apply (screen-space reflection and the rest then run as before).
-    int abzaMirrorFirst(vec3 viewPos, vec3 viewGeoNormal, vec3 viewRayDir, out vec4 color) {
-        color = vec4(0.0);
-        #ifdef ABZA_MIRROR
-            int result = abzaMirrorReflection(viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * viewGeoNormal,
-                mat3(gbufferModelViewInverse) * viewRayDir, color);
-            #ifdef ABZA_FAR_TERRAIN
-                // A mirror view without the far terrain (the mod's farTerrainInViews off): where it shows open sky,
-                // screen-space reflection looks for far terrain on screen
-                if (result == 0 && abzaFarDrawn() && abzaMirrorLastFarRange <= 0.0) {
-                    result = -1;
-                }
-            #endif
-            #ifdef ABZA_COMPANION_DEBUG_VIEW
-                if (result == 2) {
-                    result = 1;
-                } else if (result >= 0) {
-                    color = vec4(result == 1 ? vec3(200.0, 200.0, 0.0) : vec3(0.0, 200.0, 200.0), 1.0);
-                    result = 1;
-                }
-            #endif
-            return result;
-        #else
-            return -1;
-        #endif
-    }
+// What the mod's mirror view shows a ray. result: 1 a surface (light: its light, w the distance travelled), 0 open sky, -1
+// nothing: the screen and the rest answer. share: above 0 while the plane fades in, when light goes over that answer by as much
+struct AbzaMirrorAnswer {
+    int result;
+    float share;
+    vec4 light;
+};
 
-    // For a reflection ray that screen-space reflection missed, from a point in view space: the companion mod's cube
-    // first, then the voxel copy of the terrain and the player, then solid blocks in the mod's lattice. On a hit returns
-    // the lit colour and the distance travelled. open is true when the cube has nothing in the ray's way within its
-    // range (the sky, as far as the cube can tell). A surface the cube shows, found by its own trace or the lattice's,
-    // is lit once at the end, from the cube.
-    bool abzaOffscreenReflection(vec3 viewPos, vec3 viewGeoNormal, vec3 viewRayDir, out vec4 color, out bool open) {
-        color = vec4(0.0);
-        open = false;
-        #ifdef LOD
-            // Rays from far texels (the chunk terrain drew nothing here: the mod's far terrain or Voxy's) start outside
-            // the cube, the voxel copy and the lattice, which hold the world around the camera: no hit, the sky answers
-            bool farOrigin = texelFetch(depthtex0, ivec2(gl_FragCoord.xy), 0).r >= 1.0;
-            #ifdef ABZA_FAR_TERRAIN
-                farOrigin = farOrigin && abzaFarDrawn();
-            #endif
-            if (farOrigin) {
-                return false;
+// For a reflection ray from a point in view space, before screen-space reflection: the mirror view, when the point lies on
+// its plane. noise: 0 to 1
+AbzaMirrorAnswer abzaMirrorFirst(vec3 viewPos, vec3 viewGeoNormal, vec3 viewRayDir, float noise) {
+    AbzaMirrorAnswer answer = AbzaMirrorAnswer(-1, 0.0, vec4(0.0));
+    #ifdef ABZA_MIRROR
+        float fadeIn;
+        float farRange;
+        answer.result = abzaMirrorReflection(viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * viewGeoNormal,
+            mat3(gbufferModelViewInverse) * viewRayDir, answer.light, fadeIn, farRange);
+        #ifdef ABZA_FAR_TERRAIN
+            // A mirror view without the far terrain (the mod's farTerrainInViews off): where it shows open sky, screen-space
+            // reflection looks for far terrain on screen
+            if (answer.result == 0 && abzaFarDrawn() && farRange <= 0.0) {
+                answer.result = -1;
             }
         #endif
-        vec3 worldGeoNormal = mat3(gbufferModelViewInverse) * viewGeoNormal;
-        vec3 traceStart = viewToWorldPos(viewPos) + worldGeoNormal * 0.02;
-        vec3 traceDir = mat3(gbufferModelViewInverse) * viewRayDir;
-        bool hit = false;
+        #ifdef ABZA_COMPANION_DEBUG_VIEW
+            if (answer.result == 2) {
+                answer.result = 1;
+            } else if (answer.result >= 0) {
+                answer.light = vec4(answer.result == 1 ? vec3(200.0, 200.0, 0.0) : vec3(0.0, 200.0, 200.0), 1.0);
+                answer.result = 1;
+            }
+        #endif
+        // A plane the mirror view has just taken over fades in from the reflection without it, so a surface doesn't jump from
+        // one to the other in a frame: what the view shows is laid over it, its open sky taken by a growing share of the pixels
+        if (answer.result == 1 && fadeIn < 1.0) {
+            answer.share = fadeIn;
+            answer.result = -1;
+        } else if (noise >= fadeIn) {
+            answer.result = -1;
+        }
+    #endif
+    return answer;
+}
+
+// What is known of a ray that met nothing on screen. hit: a surface off screen (light: its light, w the distance travelled).
+// Without one, sky: the share of the sky behind the ray, 1 where the cube has nothing in its way within its range, from 0 to 1
+// where nothing tells what it reaches (abzaUnknownSky; rest: the light of what isn't sky), -1 to leave it to the surface's own
+// sky light. pane: for a ray from glass or water, the first pane of glass before that: its own light, w its distance, 0 without
+// one; through: what it lets through of the light behind it
+struct AbzaOffscreenAnswer {
+    bool hit;
+    vec4 light;
+    float sky;
+    vec3 rest;
+    vec4 pane;
+    vec3 through;
+};
+
+// Nothing is known of a ray
+AbzaOffscreenAnswer abzaNoAnswer() {
+    return AbzaOffscreenAnswer(false, vec4(0.0), -1.0, vec3(0.0), vec4(0.0), vec3(1.0));
+}
+
+// For a ray from a point in view space on a surface of this smoothness with levels block and sky light: the companion mod's
+// cube first, then solid blocks in its lattice; without the mod's views the voxel copy of the terrain; then the player, where
+// they stand in front of that (not for a ray from what they hold). A surface the cube shows, found by its own trace or the
+// lattice's, is lit once at the end, from the cube. A ray from far terrain (farSurface; the mod's or Voxy's) starts outside the
+// cube, the voxel copy and the lattice, which hold the world around the camera: no hit, the sky answers. mirrors: the surface is
+// glass or water: its ray meets the first pane of glass in its way, in the cube or the lattice, and goes on behind it in the lattice
+AbzaOffscreenAnswer abzaOffscreenReflection(vec3 viewPos, vec3 viewGeoNormal, vec3 viewRayDir, float smoothness, vec2 levels, bool farSurface, bool held, bool mirrors) {
+    AbzaOffscreenAnswer answer = abzaNoAnswer();
+    if (farSurface) {
+        return answer;
+    }
+    vec3 worldGeoNormal = mat3(gbufferModelViewInverse) * viewGeoNormal;
+    vec3 traceStart = viewToWorldPos(viewPos) + worldGeoNormal * 0.02;
+    vec3 traceDir = mat3(gbufferModelViewInverse) * viewRayDir;
+    #ifdef ABZA_WSR
+        answer.hit = abzaVoxelReflection(traceStart, traceDir, answer.light);
+    #endif
+    #ifdef ABZA_COMPANION
         bool cubeHit = false;
         vec2 cubeCoord = vec2(0.0);
         vec3 cubePos = vec3(0.0);
-        #ifdef ABZA_COMPANION
-            float cubeDistance = 0.0;
-            int result = abzaCompanionLinked() ? abzaCompanionTrace(traceStart, traceDir, worldGeoNormal, cubeCoord, cubePos, cubeDistance) : -2;
-            hit = result == 1;
-            cubeHit = hit;
-            color.w = cubeDistance;
-            open = result == 0;
-            #ifdef ABZA_COMPANION_DEBUG_VIEW
-                if (result >= -1) {
-                    bool unusedInCube;
-                    if (!hit && abzaLatticeReflection(traceStart, worldGeoNormal, traceDir, color, unusedInCube, cubeCoord, cubePos)) {
-                        result = 2;
-                    }
-                    color = vec4(result == 1 ? vec3(0.0, 200.0, 0.0) : result == 2 ? vec3(200.0, 100.0, 0.0) : result == 0 ? vec3(0.0, 0.0, 200.0) : vec3(200.0, 0.0, 0.0), 1.0);
-                    open = false;
-                    return true;
+        int result = -2;
+        bool fromLattice = false;
+        if (abzaCompanionLinked()) {
+            result = abzaCompanionTrace(traceStart, traceDir, worldGeoNormal, 0.0,
+                smoothness < ABZA_MIRROR_SMOOTHNESS ? ABZA_COMPANION_BLURRED_REFINEMENTS : ABZA_COMPANION_REFINEMENTS, mirrors, cubeCoord, cubePos, answer.light.w);
+            answer.hit = result == 1;
+            cubeHit = answer.hit;
+            answer.sky = result == 0 ? 1.0 : -1.0;
+        }
+        // The pane of glass the cube shows, where the ray goes on from; without one the lattice's walk looks for one
+        bool pane = false;
+        vec2 paneCoord = cubeCoord;
+        vec3 panePos = cubePos;
+        bool panes = false;
+        #ifdef ABZA_COMPANION_WATER
+            if (mirrors) {
+                panes = true;
+                if (cubeHit && abzaCompanionPane(cubeCoord, traceDir, answer.through)) {
+                    pane = true;
+                    panes = false;
+                    answer.pane.w = max(answer.light.w, 1e-3);
+                    answer.hit = false;
+                } else {
+                    answer.through = vec3(1.0);
                 }
-            #endif
-        #endif
-        #ifdef ABZA_WSR
-            if (!hit) {
-                hit = abzaVoxelReflection(traceStart, traceDir, color);
-                open = open && !hit;
-            }
-            vec4 playerReflection;
-            if (abzaPlayerReflection(traceStart, traceDir, hit ? color.w : float(WORLD_REFLECTION_DISTANCE), playerReflection)) {
-                color = playerReflection;
-                hit = true;
-                cubeHit = false;
-                open = false;
             }
         #endif
-        #ifdef ABZA_COMPANION
-            if (!hit && abzaLatticeReflection(traceStart, worldGeoNormal, traceDir, color, cubeHit, cubeCoord, cubePos)) {
-                hit = true;
-                open = false;
+        if (!answer.hit) {
+            uint ends;
+            answer.hit = abzaLatticeReflection(pane ? panePos : traceStart, pane ? vec3(0.0) : worldGeoNormal, traceDir, result == 0, panes, pane,
+                answer.light, cubeHit, cubeCoord, cubePos, ends);
+            fromLattice = answer.hit;
+            if (!answer.hit && (pane || result == -1 && smoothness < ABZA_MIRROR_SMOOTHNESS)) {
+                answer.sky = abzaUnknownSky(pane ? panePos : traceStart, traceDir, ends != 0u ? abzaLatticeLevels(ends) : levels, answer.rest);
             }
-            if (cubeHit) {
-                color.rgb = abzaCompanionShade(cubeCoord, cubePos, traceDir);
+            if (panes && abzaLatticePaneAt > 0.0) {
+                answer.pane.w = abzaLatticePaneAt + 0.25;
+                answer.through = abzaGlassStain(abzaLatticeFaceColour(abzaLatticePane, false), float(abzaLatticePane >> 30) / 3.0);
+            }
+        }
+        #ifdef ABZA_COMPANION_DEBUG_VIEW
+            if (result >= -1) {
+                answer.light = vec4(fromLattice ? vec3(200.0, 100.0, 0.0) : answer.hit ? vec3(0.0, 200.0, 0.0) : result == 0 ? vec3(0.0, 0.0, 200.0) : vec3(200.0, 0.0, 0.0), 1.0);
+                answer.hit = true;
+                answer.pane.w = 0.0;
+                return answer;
             }
         #endif
-        return hit;
-    }
-#endif
+        if (cubeHit || pane) {
+            vec3 shown = abzaCompanionShade(pane ? paneCoord : cubeCoord, pane ? panePos : cubePos, traceDir, pane);
+            if (pane) {
+                answer.pane.rgb = shown;
+            } else {
+                answer.light.rgb = shown;
+            }
+        }
+    #endif
+    #ifdef ABZA_WSR_PLAYER
+        vec4 player;
+        if (!held && abzaPlayerReflection(traceStart, traceDir, answer.pane.w > 0.0 ? answer.pane.w : answer.hit ? answer.light.w : float(WORLD_REFLECTION_DISTANCE), player)) {
+            answer.light = player;
+            answer.hit = true;
+            answer.pane.w = 0.0;
+        }
+    #endif
+    return answer;
+}

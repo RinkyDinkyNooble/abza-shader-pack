@@ -1,0 +1,191 @@
+//
+//  ABZA Shader: marches Shaders Companion's clouds in every direction, a part of the sky each frame, and works out their
+//  shadow around the camera, for reflections (deferred12_a; abza/sky/CloudSky.glsl)
+//
+
+#define ABZA_NAN_NO_WRAP
+#include "/abza/debug/NanDebug.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+// ABZA_CLOUD_SKY_SIDE by ABZA_CLOUD_SKY_SIDE / ABZA_CLOUD_SKY_FRAMES texels
+const ivec3 workGroups = ivec3(128, 8, 1);
+
+#include "/settings/CloudSettings.glsl"
+#include "/settings/GlobalSettings.glsl"
+
+vec4 abzaPixel = vec4(0.0);
+#define CLOUD_PIXEL abzaPixel
+// Blocks a texel spans per block of distance
+float abzaSkySpan = 0.0;
+#define ABZA_CC_PIXEL_SPAN abzaSkySpan
+
+#include "/libs/Uniform.glsl"
+#include "/libs/Common.glsl"
+#include "/libs/Atmosphere.glsl"
+#include "/libs/Cloud.glsl"
+#include "/libs/GbufferData.glsl"
+#include "/abza/temporal/History.glsl"
+
+#ifdef ABZA_CLOUD_SKY
+    #define ABZA_CLOUD_SKY_PASS
+    #include "/abza/sky/CloudSky.glsl"
+
+    shared vec3 abzaSharedSkyColorUp;
+    shared AbzaCloudSkyState abzaSharedState;
+
+    // World Y of the sea, in which the camera's mirror image is; how many blocks over it the camera has a set of its own (lower
+    // down its mirror image is as good a place), and the frames in which that one fades in and out
+    #define ABZA_CLOUD_SKY_SEA 63.0
+    #define ABZA_CLOUD_SKY_RISEN 6.0
+    #define ABZA_CLOUD_SKY_FADE 32.0
+
+    // The height over the camera a set is taken from, for a camera risen by so many blocks
+    float abzaCloudSkyFrom(int set, float risen) {
+        return set == ABZA_CLOUD_SKY_LOW ? min(2.0 * (ABZA_CLOUD_SKY_SEA - cameraPosition.y - risen), 0.0) : 0.0;
+    }
+
+    // The least distance of clouds that count for how fast a set's point passes them (blocks)
+    float abzaCloudSkyNearest(int set) {
+        float from = abzaCloudSkyFrom(set, 0.0);
+        return max(max(abzaCC.base - from, from - abzaCC.top), 0.0) + 48.0;
+    }
+
+    // This frame's state from the last one's: how much each set counts, its pictures' points as the camera and the clouds have
+    // moved since, the next part of the picture being marched or the next picture. From the start after a jump, where the last
+    // frame had none, and every frame while a set's point passes the clouds too fast for pictures ABZA_CLOUD_SKY_FRAMES old
+    AbzaCloudSkyState abzaCloudSkyNext() {
+        AbzaCloudSkyState state = abzaCloudSkyStates[(frameCounter + 1) & 1];
+        vec2 wind = texelFetch(scCloudsInfo, ivec2(1, 0), 0).xy;
+        vec2 blown = mod(wind - state.head.zw + 32768.0, 65536.0) - 32768.0;
+        bool goesOn = state.head.x == ABZA_CLOUD_SKY_MAGIC && int(state.head.y) == frameCounter - 1
+            && !abzaHistoryJumped() && dot(blown, blown) < 1024.0;
+        for (int set = 0; set < 2; set++) {
+            AbzaCloudSkySet kept = state.sets[set];
+            float counts = float(set == ABZA_CLOUD_SKY_LOW || cameraPosition.y > ABZA_CLOUD_SKY_SEA + ABZA_CLOUD_SKY_RISEN);
+            bool begins = !goesOn || kept.turn.z <= 0.0;
+            kept.turn.z = goesOn ? kept.turn.z + clamp(counts - kept.turn.z, -1.0 / ABZA_CLOUD_SKY_FADE, 1.0 / ABZA_CLOUD_SKY_FADE) : counts;
+            vec4 taken = vec4(0.0, abzaCloudSkyFrom(set, 0.0), 0.0, float(ABZA_CLOUD_SKY_SIDE));
+            vec3 moved = cameraMovement;
+            moved.y += taken.y - abzaCloudSkyFrom(set, -cameraMovement.y);
+            if (begins || length(moved) * float(ABZA_CLOUD_SKY_FRAMES) >= 0.15 * abzaCloudSkyNearest(set)) {
+                kept.turn.xy = vec2(0.0, -1.0);
+                kept.pictures[0] = vec4(0.0);
+                kept.pictures[1] = vec4(0.0);
+                kept.pictures[2] = vec4(taken.xyz, float(ABZA_CLOUD_SKY_FIRST));
+            } else {
+                for (int i = 0; i < 3; i++) {
+                    kept.pictures[i].xyz += vec3(blown.x, 0.0, blown.y) - cameraMovement;
+                }
+                kept.turn.y += 1.0;
+                if (kept.turn.y >= float(ABZA_CLOUD_SKY_FRAMES)) {
+                    kept.turn.xy = vec2(mod(kept.turn.x + 1.0, 3.0), 0.0);
+                }
+                if (kept.turn.y == 0.0) {
+                    kept.pictures[int(kept.turn.x)] = taken;
+                }
+            }
+            state.sets[set] = kept;
+        }
+        state.head = vec4(ABZA_CLOUD_SKY_MAGIC, float(frameCounter), wind);
+        state.heights = vec4(abzaCC.base, mix(abzaCC.base, abzaCC.top, 0.2), min(ABZA_CLOUD_SKY_SEA - cameraPosition.y, -1.0), 0.0);
+        // The shadow's grid around the place where the light to a point halfway from the camera to the sea crosses the clouds, its
+        // points at whole steps in the world
+        float level = abzaCCShadowLevel();
+        vec2 middle = shadowDirection.xz * ((level - 0.5 * state.heights.z) / max(shadowDirection.y, 0.02));
+        vec2 past = abzaCCOrigin(ABZA_CLOUD_SHADE_STEP, vec2(0.0));
+        vec2 first = (floor((middle + past) / ABZA_CLOUD_SHADE_STEP) - 0.5 * float(ABZA_CLOUD_SHADE_SIDE)) * ABZA_CLOUD_SHADE_STEP - past;
+        state.shade = vec4(level, first, abzaCC.curve);
+        return state;
+    }
+
+    // Works out this invocation's point of the shadow's grid
+    void abzaCloudSkyShade(vec2 first) {
+        #ifdef ABZA_CLOUD_SHADE
+            int index = int(gl_GlobalInvocationID.y) * ABZA_CLOUD_SKY_SIDE + int(gl_GlobalInvocationID.x);
+            if (index < ABZA_CLOUD_SHADE_SIDE * ABZA_CLOUD_SHADE_SIDE) {
+                vec2 point = vec2(index % ABZA_CLOUD_SHADE_SIDE, index / ABZA_CLOUD_SHADE_SIDE);
+                abzaCloudShade[index] = abzaCCShadowAt(first + point * ABZA_CLOUD_SHADE_STEP, shadowDirection);
+            }
+        #endif
+    }
+
+    // Marches this invocation's texel of the part of a set that is due
+    void abzaCloudSkyMarch(int set, AbzaCloudSkySet kept, vec4 heights, vec3 skyColorUp) {
+        int picture = int(kept.turn.x);
+        ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+        if (kept.turn.y < 0.0) {
+            picture = 2;
+            int index = texel.y * ABZA_CLOUD_SKY_SIDE + texel.x;
+            texel = ivec2(index % ABZA_CLOUD_SKY_FIRST, index / ABZA_CLOUD_SKY_FIRST);
+            if (texel.y >= ABZA_CLOUD_SKY_FIRST) {
+                return;
+            }
+        } else {
+            texel.y += int(kept.turn.y) * (ABZA_CLOUD_SKY_SIDE / ABZA_CLOUD_SKY_FRAMES);
+        }
+        vec4 taken = kept.pictures[picture];
+        bool upper = set == ABZA_CLOUD_SKY_LOW;
+        vec3 worldDir = abzaCloudSkyDir((vec2(texel) + 0.5) / taken.w, upper);
+        abzaSkySpan = (upper ? 2.5 : 3.5) / taken.w;
+        abzaPixel = vec4(vec2(texel) + 0.5, 0.0, 1.0);
+        // (their air from the sea up: the camera's mirror image lies inside the planet when the camera is high enough)
+        vec3 air = vec3(taken.x, max(taken.y, heights.z), taken.z);
+        vec4 intersectionData = planetIntersectionData(air, worldDir);
+        vec4 clouds = vec4(0.0);
+        float start, end;
+        if (abzaCCLayerSpan(taken.xyz, worldDir, intersectionData.z, start, end) && start < ABZA_CC_FADE_END) {
+            vec3 atmosphere = vec3(0.0);
+            #if ABZA_AIR == 1
+                singleAtmosphereScattering(vec3(0.0), air, worldDir, sunDirection, intersectionData, skyColorUp, (30.0), atmosphere);
+            #endif
+            float cloudDepth;
+            clouds = abzaCompanionCloud(vec3(0.0), atmosphere, taken.xyz, worldDir, sunDirection, skyColorUp, intersectionData.z, 0.0, cloudDepth);
+            clouds.a = abzaCloudBlend;
+        }
+        if (kept.turn.y >= 0.0) {
+            // Half of the last picture stays, which evens out the march's noise; less where its point has moved since
+            int last = (picture + 2) % 3;
+            vec4 lastTaken = kept.pictures[last];
+            float moved = length(taken.xyz - lastTaken.xyz) / abzaCloudSkyNearest(set);
+            if (lastTaken.w == taken.w && moved < 0.05) {
+                clouds = mix(clouds, abzaCloudSkyPicture(set, last, lastTaken, heights, taken.xyz, worldDir), 0.5 * (1.0 - moved / 0.05));
+            }
+        }
+        #ifdef NAN_DEBUG_VIEW
+            // (flagged as the cloud pass, over the screen)
+            if (abzaNanBad(clouds)) {
+                abzaNanMark(ivec2(abzaCloudSkyCoord(worldDir, false) * screenSize), 2, 6);
+            }
+        #endif
+        imageStore(abzaCloudSky, texel + abzaCloudSkyCorner(set, picture), clouds);
+    }
+#endif
+
+void main() {
+    #ifdef ABZA_CLOUD_SKY
+        if (!abzaCompanionClouds()) {
+            if (gl_GlobalInvocationID.xy == uvec2(0u)) {
+                abzaCloudSkyStates[frameCounter & 1].head = vec4(0.0);
+            }
+            return;
+        }
+        if (gl_LocalInvocationIndex == 0u) {
+            #if ABZA_AIR == 1
+                abzaSharedSkyColorUp = atmosphereScatteringUp(sunDirection.y, 30.0);
+            #else
+                abzaSharedSkyColorUp = vec3(0.0);
+            #endif
+            abzaSharedState = abzaCloudSkyNext();
+        }
+        barrier();
+        AbzaCloudSkyState state = abzaSharedState;
+        if (gl_GlobalInvocationID.xy == uvec2(0u)) {
+            abzaCloudSkyStates[frameCounter & 1] = state;
+        }
+        abzaCloudSkyShade(state.shade.yz);
+        abzaCloudSkyMarch(ABZA_CLOUD_SKY_LOW, state.sets[ABZA_CLOUD_SKY_LOW], state.heights, abzaSharedSkyColorUp);
+        if (state.sets[ABZA_CLOUD_SKY_OWN].turn.z > 0.0) {
+            abzaCloudSkyMarch(ABZA_CLOUD_SKY_OWN, state.sets[ABZA_CLOUD_SKY_OWN], state.heights, abzaSharedSkyColorUp);
+        }
+    #endif
+}

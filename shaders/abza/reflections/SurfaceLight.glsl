@@ -16,14 +16,39 @@
     #endif
     #include "/abza/lighting/Ambient.glsl"
     #include "/abza/lighting/NightLight.glsl"
+    #if defined ABZA_CLOUD_SKY && defined ABZA_NO_COMPANION_CLOUDS
+        #include "/abza/sky/CloudSky.glsl"
+    #endif
+
+    // The clouds' shadow on a surface off screen, as Deferred11 shades the screen with it: the share of sunlight left, 1
+    // without cloud shadows
+    float abzaSurfaceCloudShadow(vec3 worldPos) {
+        #if defined SHADOW_AND_SKY && defined CLOUD_SHADOW && defined FIX_REFLECTED_CLOUD_SHADOW
+            #ifdef ABZA_FAR_NO_CLOUD_SHADOW
+                if (abzaPastChunks(worldPos) >= 1.0) {
+                    return 1.0;
+                }
+            #endif
+            #if defined ABZA_CLOUD_SKY && defined ABZA_NO_COMPANION_CLOUDS
+                // Shaders Companion's clouds, whose textures this program doesn't have
+                if (abzaCloudSkyOn()) {
+                    return abzaCloudSkyShadow(worldPos);
+                }
+            #endif
+            return cloudShadow(worldPos, shadowDirection);
+        #else
+            return 1.0;
+        #endif
+    }
 
     // Sunlight reaching a surface off screen with this NdotL, through the shadow map (or by its sky light outside the
-    // map, times the far shadow map's light past the shadow map's reach and blended across its last stretch, as
-    // abzaFarShadow shades the screen): the sun's colour times its visibility, without the surface's own direct weight.
+    // map, times the far shadow map's light where that answers, abzaFarShadowWeight, as abzaFarShadow shades the screen)
+    // and the clouds: the sun's colour times its visibility, without the surface's own direct weight.
     // 0 where the world has no sun or the surface has no sky light.
     vec3 abzaSurfaceSunlight(float skyLevel, vec3 worldPos, vec3 normal, float NdotL) {
         #if defined SHADOW_AND_SKY && ABZA_DIRECT_LIGHT == 1
             if (skyLevel > 0.0) {
+                float weather = abzaWeatherAt(worldPos);
                 // Normal offset as Sundial's terrain shadows (libs/Shadow.glsl), towards the sun's side
                 vec3 offsetNormal = NdotL < 0.0 ? -normal : normal;
                 float normalOffset = (length(worldPos) * 2e-3 + 2e-2) * (1.0 + sqrt(max(1.0 - abs(NdotL), 0.0))) * 4096.0 / realShadowMapResolution;
@@ -33,15 +58,17 @@
                     visibility = textureLod(shadowtex0, shadowCoord - vec3(0.0, 0.0, 4e-5), 0.0);
                 }
                 #ifdef ABZA_FAR_SHADOW_MAP
-                    if (weatherStrength < 0.999) {
-                        vec3 mapCoord = worldPosToShadowCoordNoDistort(worldPos);
-                        float outside = smoothstep(0.8, 0.95, max(abs(mapCoord.x), abs(mapCoord.y)));
-                        if (outside > 0.0 && abzaFarShadowReady()) {
-                            visibility = mix(visibility, skyLevel * abzaFarShadowLight(worldPos, normal, 0.0), outside);
+                    if (weather < 0.999) {
+                        float farShare = abzaFarShadowWeight(worldPos);
+                        if (farShare > 0.0) {
+                            visibility = mix(visibility, skyLevel * abzaFarShadowLight(worldPos, normal, 0.0), farShare);
                         }
                     }
                 #endif
-                return sunColor * basicSunlight * visibility;
+                if (visibility > 0.0) {
+                    visibility *= abzaSurfaceCloudShadow(worldPos);
+                }
+                return sunColor * abzaSunlight(weather) * visibility;
             }
         #endif
         return vec3(0.0);
@@ -53,7 +80,7 @@
     // through (plants), which are lit on both sides as Sundial's subsurface scattering lights them on screen.
     // ambientShade and directShade: what steady ambient occlusion leaves of the ambient and the direct light (abzaLatticeShade)
     vec3 abzaSurfaceLight(float blockLevel, float skyLevel, vec3 worldPos, vec3 normal, float translucent, float ambientShade, float directShade) {
-        vec3 light = abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, translucent > 0.5, abzaNightLight()) * ambientShade;
+        vec3 light = abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, translucent > 0.5, abzaNightLight()) * (ABZA_ROUGH_AMBIENT * ambientShade);
         #if defined SHADOW_AND_SKY && ABZA_DIRECT_LIGHT == 1
             float NdotL = dot(normal, shadowDirection);
             float direct = mix(NdotL, 0.5 + 0.5 * abs(NdotL), translucent);

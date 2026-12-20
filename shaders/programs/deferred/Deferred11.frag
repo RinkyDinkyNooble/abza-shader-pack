@@ -49,6 +49,7 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
 #endif
 #include "/abza/sky/Sky.glsl"
 #include "/abza/lighting/Sheen.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 #if defined SHADOW_AND_SKY || defined END_FLASH
     vec3 shadowSpaceSurfaceOffset(vec3 worldOffsetDir) {
@@ -60,10 +61,10 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
 
     void percentageCloserSoftShadow(
         vec3 worldPos, vec3 worldGeoNormal, float NdotL, float viewLength, float smoothness,
-        float porosity, float skyLight, vec2 noise, inout vec3 shadow, inout vec3 subsurfaceScattering
+        float porosity, float skyLight, float weather, bool held, vec2 noise, inout vec3 shadow, inout vec3 subsurfaceScattering
     ) {
         subsurfaceScattering *= clamp(SUBSERFACE_SCATTERING_STRENTGH * 1e+10, 0.0, 1.0);
-        if (weatherStrength < 0.999) {
+        if (weather < 0.999) {
             vec3 sssShadowCoord = worldPosToShadowCoordNoDistort(worldPos);
             float normalOffsetLen = (viewLength * 2e-3 + 2e-2) * (1.0 + sqrt(max(1.0 - NdotL, 0.0)));
             vec3 normalOffset = mat3(shadowModelViewProj0, shadowModelViewProj1, shadowModelViewProj2) * (worldGeoNormal * normalOffsetLen * 4096.0 / realShadowMapResolution);
@@ -98,6 +99,9 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
                 for (int j = -1; j <= 1; j++) {
                     vec3 sampleCoord = distortShadowCoord(basicShadowCoordNoDistort + offsetX * offsetDirection1 + offsetY * offsetDirection2);
                     float sampleDepth = textureLod(shadowtex1, sampleCoord.st, 0.0).r;
+                    if (held) {
+                        sampleDepth = mix(sampleDepth, 1.0, abzaOwnModelAt(sampleCoord.st));
+                    }
                     depthSum += sampleDepth;
                     avgOcclusionDepth += clamp(sampleCoord.z - sampleDepth, 0.0, 1.0);
                     offsetY += depthSampleRadius;
@@ -136,6 +140,9 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
                     vec3 sampleShadowCoord = distortShadowCoord(basicShadowCoordNoDistort + sampleOffset);
                     if (normalFactor > 1e-5) {
                         float sampleSolidShadow = textureLod(shadowtex0, sampleShadowCoord, 0.0);
+                        if (held) {
+                            sampleSolidShadow = min(sampleSolidShadow + abzaOwnModelAt(sampleShadowCoord.st), 1.0);
+                        }
                         solidShadow += sampleSolidShadow;
                     }
 
@@ -290,6 +297,8 @@ const float shadowDistance = 80.0; // [16.0 32.0 48.0 64.0 80.0 120.0 160.0 200.
     }
 #endif
 
+#include "/abza/lighting/DirectLight.glsl"
+
 #ifndef ABZA_MIRROR_LIGHT_PASS
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.st);
@@ -327,7 +336,7 @@ void main() {
     float blendedFrames = gbufferData.albedo.w * 255.0;
     // No ambient occlusion history on the selection outline (the depth's lowest bit, Deferred0)
     texBuffer6 = packF8D24(blendedFrames * float((floatBitsToUint(depthWithParallax) & 1u) == 0u), gbufferData.depth);
-    if (texel.y < 1 && texel.x < 4) {
+    if (abzaKeptTexel(texel, ABZA_KEPT_HAND_TEXELS)) {
         texBuffer6 = floatBitsToUint(depthWithParallax);
     }
     vec3 worldPos = mat3(gbufferModelViewInverse) * viewPosNoPOM;
@@ -340,67 +349,22 @@ void main() {
         finalColor.rgb += gbufferData.emissive * PBR_BRIGHTNESS * PI;
         finalColor.rgb *= gbufferData.albedo.rgb;
 
-        #if defined SHADOW_AND_SKY || defined END_FLASH
-            vec3 f0 = vec3(0.04);
-            vec3 f82 = vec3(1.0);
-            #ifdef LABPBR_F0
-                f0 = mix(f0, vec3(gbufferData.metalness), step(0.001, gbufferData.metalness));
-                f82 = hardcodedMetal(gbufferData.metalness);
-                gbufferData.metalness = step(229.5 / 255.0, gbufferData.metalness);
-            #endif
-            f0 = mix(f0, gbufferData.albedo.rgb, gbufferData.metalness);
+        #ifdef ABZA_SHADOWS
             float viewLength = inversesqrt(dot(viewPos, viewPos));
-            vec3 viewDir = viewPos * viewLength;
-            float NdotV = clamp(dot(viewDir, -gbufferData.normal), 0.0, 1.0);
-            vec3 diffuseAbsorption = (1.0 - gbufferData.metalness) * diffuseAbsorptionWeight(NdotV, gbufferData.smoothness, f0, f82);
-
-            vec3 shadow = sunColor * basicSunlight;
-            #ifdef END_FLASH
-                shadow = endFlashIntensity * vec3(0.5, 0.2, 0.8) * basicSunlight;
-            #endif
-            float NdotL = clamp(dot(gbufferData.normal, viewShadowDirection), 0.0, 1.0);
-            vec3 shadowDiffuse = gbufferData.albedo.rgb * diffuseAbsorption;
-            vec3 shadowSpecular =
-                sunlightSpecular(viewDir, viewShadowDirection, gbufferData.normal, gbufferData.smoothness * 0.995, NdotL, NdotV, f0, f82) *
-                airAbsorption(11.4 * gbufferData.smoothness) * clamp(19.0 - gbufferData.smoothness * 20.0, 0.0, 1.0);
-            shadowSpecular += abzaSunSheen(viewDir, viewShadowDirection, gbufferData.normal, NdotL, NdotV, gbufferData.smoothness, gbufferData.metalness, gbufferData.materialID);
             vec2 noise = blueNoiseTemporal(texcoord).xy;
+            float visibility = 1.0;
             #ifdef SCREEN_SPACE_SHADOW
-                shadow *= screenSpaceShadow(viewPos, dot(worldGeoNormal, shadowDirection), viewLength, gbufferData.porosity, noise, float(depthWithParallax > 1.0));
+                visibility = screenSpaceShadow(viewPos, dot(worldGeoNormal, shadowDirection), viewLength, gbufferData.porosity, noise, float(depthWithParallax > 1.0));
             #endif
-            #ifdef SHADOW_AND_SKY
-                #ifdef CLOUD_SHADOW
-                    #ifdef ABZA_FAR_NO_CLOUD_SHADOW
-                        if (gbufferData.depth >= 0.0)
-                    #endif
-                    shadow *= cloudShadow(worldPos, shadowDirection);
-                #endif
+            bool underClouds = true;
+            #ifdef ABZA_FAR_NO_CLOUD_SHADOW
+                underClouds = gbufferData.depth >= 0.0;
             #endif
-            vec3 subsurfaceScattering = vec3(float(gbufferData.porosity > 64.5 / 255.0)) * shadow * shadowDiffuse;
-            shadow *= shadowDiffuse + shadowSpecular;
-            #ifdef ABZA_FAR_TERRAIN
-                vec3 abzaShadowBefore = shadow;
-                vec3 abzaSubsurfaceBefore = subsurfaceScattering;
-            #endif
-            #ifdef PCSS
-                percentageCloserSoftShadow(
-                    worldPos, worldGeoNormal, NdotL, 1.0 / viewLength, gbufferData.smoothness,
-                    gbufferData.porosity, gbufferData.lightmap.y, noise, shadow, subsurfaceScattering
-                );
-            #else
-                singleSampleShadow(
-                    worldPos, worldGeoNormal, NdotL, gbufferData.smoothness, gbufferData.porosity,
-                    gbufferData.lightmap.y, shadow, subsurfaceScattering
-                );
-            #endif
-            #ifdef ABZA_FAR_TERRAIN
-                abzaFarShadow(
-                    worldPos, worldGeoNormal, NdotL, gbufferData.smoothness, gbufferData.porosity, gbufferData.lightmap.y, noise.y,
-                    abzaShadowBefore, abzaSubsurfaceBefore, shadow, subsurfaceScattering
-                );
-            #endif
-            shadow += subsurfaceScattering * abzaPlantGlow(viewDir, viewShadowDirection);
-            finalColor.rgb += shadow;
+            AbzaLitSurface surface = AbzaLitSurface(
+                abzaMaterial(gbufferData.smoothness, gbufferData.metalness, gbufferData.albedo.rgb), gbufferData.albedo.rgb, gbufferData.porosity,
+                gbufferData.lightmap.y, gbufferData.materialID, worldPos, worldGeoNormal, 1.0 / viewLength, viewPos * viewLength, gbufferData.normal
+            );
+            finalColor.rgb += abzaDirectLight(surface, viewShadowDirection, visibility, underClouds, true, noise);
         #endif
     }
     else {

@@ -40,278 +40,173 @@ flat in int material;
 #include "/abza/materials/Ores.glsl"
 #include "/abza/liquids/RainCover.glsl"
 #include "/abza/materials/MaterialClass.glsl"
+#include "/abza/materials/TerrainRules.glsl"
+#include "/abza/materials/GbufferSurface.glsl"
 #define ABZA_LIQUID_SURFACES
 #include "/abza/liquids/Fluids.glsl"
 
-void main() {
-    GbufferData rawData;
-
-    vec2 texGradX = dFdx(texlmcoord.st);
-    vec2 texGradY = dFdy(texlmcoord.st);
-    vec2 textureScale;
-    mat3 tbnMatrix = calcTbnMatrix(texGradX, texGradY, viewPos, textureScale);
-    #if SR_ENABLE
-        texGradX *= renderScale.x;
-        texGradY *= renderScale.y;
+#ifdef CAULDRON_WAVE
+    #if WATER_TYPE == 0
+        #define ABZA_CAULDRON_WAVES
     #endif
+#endif
 
-    vec2 albedoTexSize = vec2(textureSize(gtexture, 0));
-    vec2 albedoTexelSize = 1.0 / albedoTexSize;
-    vec4 fixedCoordRange = coordRange;
-    if (fwidth(coordRange.x) + fwidth(coordRange.y) > 1e-7) {
-        fixedCoordRange = vec4(0.0, 0.0, 1.0, 1.0);
-    }
-    vec2 pixelScale = albedoTexSize * textureScale;
-    vec2 quadSize = 1.0 / fixedCoordRange.zw;
-
-    float parallaxOffset = 0.0;
-    vec2 texcoord = texlmcoord.st;
-    vec3 anisotropicParam = anisotropicOffsetLod(albedoTexSize, albedoTexelSize, texGradX, texGradY, quadSize);
-    #ifdef PARALLAX
-        vec3 parallaxTexNormal = vec3(0.0, 0.0, 1.0);
-        #if WATER_TYPE == 0 && defined CAULDRON_WAVE && MC_VERSION <= 12111
-            if (material != 8192)
-        #endif
-        {
-            #ifdef VOXEL_PARALLAX
-                texcoord = perPixelParallax(texcoord, viewPos, tbnMatrix, textureScale, albedoTexSize, albedoTexelSize, fixedCoordRange, parallaxTexNormal, parallaxOffset);
-            #else
-                texcoord = calculateParallax(texcoord, viewPos, tbnMatrix, textureScale, fixedCoordRange, quadSize, albedoTexSize, albedoTexelSize, parallaxOffset);
-            #endif
-        }
-    #endif
-
-    #if ANISOTROPIC_FILTERING_QUALITY > 0 && !defined MC_ANISOTROPIC_FILTERING
-        vec4 albedoData = anisotropicFilter(texcoord, anisotropicParam.xy, anisotropicParam.z, fixedCoordRange, quadSize);
+// Water in a cauldron, which is drawn opaque with the blocks
+bool abzaCauldronWater() {
+    #if MC_VERSION >= 260100
+        return false;
     #else
-        vec4 albedoData = textureGrad(gtexture, texcoord, texGradX, texGradY);
+        return material == 8192;
     #endif
-    if (albedoData.w < alphaTestRef) discard;
+}
 
-    #ifdef MC_NORMAL_MAP
-        anisotropicParam.z -= 1.0;
-        vec4 normalData = textureLod(normals, texcoord, anisotropicParam.z);
-        #ifdef LABPBR_TEXTURE_AO
-            albedoData.rgb *= pow(normalData.b, 1.0 / 2.2);
-        #endif
-    #endif
-
-    albedoData.rgb *= color;
-    rawData.albedo = albedoData;
-    rawData.lightmap = texlmcoord.pq;
-    rawData.normal = tbnMatrix[2];
-    rawData.geoNormal = tbnMatrix[2];
-    rawData.smoothness = 0.0;
-    rawData.metalness = 0.0;
-    rawData.porosity = 0.0;
-    rawData.emissive = 0.0;
-    rawData.materialID = MAT_DEFAULT;
-    rawData.parallaxOffset = parallaxOffset;
-    rawData.depth = 0.0;
-
-    if ((max(material, 0) & 0x4800) == 0x4800 || material == 8198 || material == 8206 || material == 8207) {
-        rawData.materialID = MAT_GRASS;
+// What the block is made of: by its PBR texture, its material class and its id; the glow of lamps and ores
+void abzaTerrainMaterial(inout GbufferData data, vec2 texcoord) {
+    if (abzaTerrainPlant(material)) {
+        data.materialID = MAT_GRASS;
     }
 
     #ifdef MC_SPECULAR_MAP
         vec4 specularData = textureLod(specular, texcoord, 0.0);
-        SPECULAR_FORMAT(rawData, specularData);
-        abzaMaterialClass(rawData, material, specularData);
+        SPECULAR_FORMAT(data, specularData);
+        abzaMaterialClass(data, material, specularData);
     #else
-        abzaMaterialClass(rawData, material, vec4(0.0));
+        abzaMaterialClass(data, material, vec4(0.0));
     #endif
 
     #ifndef SPECULAR_EMISSIVE
-        rawData.emissive = 0.0;
+        data.emissive = 0.0;
     #endif
 
     #ifdef HARDCODED_EMISSIVE
-        int commonEmissive = max(0, material) & 0x7000;
-        float hardcodedEmissive = float(material == 8195);
-        if (commonEmissive > 16384) {
-            hardcodedEmissive = clamp(0.57 * length(rawData.albedo.rgb) + float(commonEmissive == 0x5000), 0.0, 1.0);
-        }
-        else if (material == 8198) {
-            hardcodedEmissive = clamp(2.0 * rawData.albedo.r - 1.5 * rawData.albedo.g, 0.0, 1.0);
-        }
-        else if (material == 8200) {
-            hardcodedEmissive = clamp(2.0 * rawData.albedo.b - 1.0 * rawData.albedo.r, 0.0, 1.0);
-        }
-        else if (material == 8197 || material == 8202) {
-            hardcodedEmissive = clamp((0.8 * rawData.albedo.r - 1.2 * rawData.albedo.b) * dot(rawData.albedo.rgb, vec3(0.3333)), 0.0, 1.0);
-        }
-        else if (material == 8203) {
-            hardcodedEmissive = float(pow2(rawData.albedo.r) > 0.3 * (pow2(rawData.albedo.b) + pow2(rawData.albedo.g)) + 0.3);
-        }
-        else if (material == 8204) {
-            hardcodedEmissive = clamp(2.0 * rawData.albedo.b - 4.5 * rawData.albedo.r, 0.0, 1.0) + clamp(2.0 * rawData.albedo.r - 3.0 * rawData.albedo.b, 0.0, 1.0);
-        }
-        else if (material == 8205) {
-            hardcodedEmissive = clamp(0.5 * rawData.albedo.b - 1.0 * rawData.albedo.r - 0.2, 0.0, 1.0);
-        }
-        rawData.emissive += hardcodedEmissive * clamp(1.0 - rawData.emissive * 1e+3, 0.0, 1.0);
+        float hardcodedEmissive = abzaHardcodedEmission(data.albedo.rgb, material);
+        data.emissive += hardcodedEmissive * clamp(1.0 - data.emissive * 1e+3, 0.0, 1.0);
     #endif
     #ifdef GLOWING_ORES
         if (material >= ABZA_ORE_FIRST && material <= ABZA_ORE_LAST) {
-            abzaOreGlow(rawData, color, material);
+            abzaOreGlow(data, color, material);
         }
     #endif
-    vec4 liquidNormal = vec4(0.0, 0.0, 1.0, 0.0);
-    if (material == 8195 || abzaLiquidSlotOf(material) > 0) {
-        liquidNormal = abzaLiquidSurface(rawData, material, viewToWorldPos(viewPos) + cameraPosition, mat3(gbufferModelViewInverse) * tbnMatrix, texcoord);
-    }
-    bool isCauldronWater = material == 8192;
-    #if MC_VERSION >= 260100
-        isCauldronWater = false;
-    #endif
-    rawData.smoothness += float(rawData.smoothness < 1e-3 && isCauldronWater);
+}
+
+// What textures without a PBR map leave out: how smooth water in a cauldron is, the glow of lamps the pack doesn't know, how
+// porous plants are
+void abzaTerrainWithoutMap(inout GbufferData data) {
+    data.smoothness += float(data.smoothness < 1e-3 && abzaCauldronWater());
 
     #ifdef MOD_LIGHT_DETECTION
-        if (rawData.lightmap.x > 0.99999 && material < 0) {
-            rawData.emissive += float(rawData.emissive < 1e-3 && rawData.materialID < 0.5);
+        if (data.lightmap.x > 0.99999 && material < 0) {
+            data.emissive += float(data.emissive < 1e-3 && data.materialID < 0.5);
         }
     #endif
 
     #ifndef LABPBR_POROSITY
-        rawData.porosity = 0.0;
+        data.porosity = 0.0;
     #endif
+    data.porosity += clamp(1.0 - data.porosity * 1e+3, 0.0, 1.0) * abzaTerrainPorosity(material);
+}
 
-    int commonPorosity = max(0, material) & 0x4E00;
-    if (material == 8198) {
-        commonPorosity = 0x4E00;
+#ifdef ABZA_CAULDRON_WAVES
+    // Water in a cauldron: its material and its waves' normal, in the surface's axes
+    vec3 abzaCauldronWaves(inout GbufferData data, vec3 mcPos, mat3 tbnMatrix, vec3 ripples, float wet) {
+        data.albedo = vec4(color.rgb * 0.2, 1.0);
+        data.smoothness = 1.0;
+        data.metalness = 0.0;
+        data.porosity = 0.0;
+        data.emissive = 0.0;
+        vec3 normal = waterWave(mcPos / 32.0, viewPos * tbnMatrix);
+        normal.xy += ripples.xy * wet;
+        return normal;
     }
-    rawData.porosity +=
-        clamp(1.0 - rawData.porosity * 1e+3, 0.0, 1.0) * clamp(float(commonPorosity - 16384), 0.0, 1.0) *
-        intBitsToFloat(0x3F400000 - ((commonPorosity & 0x0800) << 11));
+#endif
 
-    float wetStrength = 0.0;
-    vec3 rippleNormal = vec3(0.0, 0.0, 1.0);
-    float viewDepthInv = inversesqrt(dot(viewPos, viewPos));
-    vec3 worldPos = viewToWorldPos(viewPos) + cameraPosition;
-    rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * tbnMatrix[2]);
-    if (rainyStrength > 0.0 && material != 8195 && liquidNormal.w < 0.5 && rawData.materialID != MAT_GRASS) {
-        float porosity = rawData.porosity * 255.0 / 64.0;
-        porosity *= step(porosity, 1.0);
-        float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0), viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * tbnMatrix[2]);
-
-        float porosityDarkness = porosity * outdoor * rainyStrength;
-        rawData.albedo.rgb = pow(rawData.albedo.rgb, vec3(1.0 + porosityDarkness)) * (1.0 - 0.2 * porosityDarkness);
-
-        vec3 worldGeoNormal = mat3(gbufferModelViewInverse) * tbnMatrix[2];
-        if (isCauldronWater) {
-            wetStrength = outdoor * clamp(abs(worldGeoNormal.y) * 10.0 - 0.1, 0.0, 1.0);
-        }
-        else {
-            #if RAIN_PUDDLE == 1
-                wetStrength = clamp(worldGeoNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
-            #elif RAIN_PUDDLE == 2
-                wetStrength = groundWetStrength(worldPos, worldGeoNormal.y, porosity, outdoor);
-            #endif
-        }
-        rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
-
-        #ifdef RAIN_RIPPLES
-            rippleNormal = rainRippleNormal(worldPos);
-            rippleNormal.xy *= viewDepthInv / (viewDepthInv + 0.1 * RIPPLE_FADE_SPEED);
-        #endif
-    }
-
-    vec2 quadTexelSize = albedoTexelSize * quadSize;
-    #ifdef PARALLAX
-        #if (defined VOXEL_PARALLAX) || (defined PARALLAX_BASED_NORMAL)
-            if (rawData.parallaxOffset > 0.0
-                #ifdef VOXEL_PARALLAX
-                    && parallaxTexNormal.z < 0.5
-                #endif
-            ) {
-                #ifdef VOXEL_PARALLAX
-                    rawData.normal = tbnMatrix * parallaxTexNormal;
-                #else
-                    #ifdef SMOOTH_PARALLAX
-                        rawData.normal = heightBasedNormal(normals, texcoord, fixedCoordRange, quadTexelSize, albedoTexSize, pixelScale);
-                    #else
-                        const float eps = 1e-4;
-                        vec2 tileCoord = (texcoord - fixedCoordRange.xy) * quadSize;
-                        float rD = textureLod(normals, clampCoordRange(tileCoord + vec2(eps * quadTexelSize.x, 0.0), fixedCoordRange), anisotropicParam.z).a;
-                        float lD = textureLod(normals, clampCoordRange(tileCoord - vec2(eps * quadTexelSize.x, 0.0), fixedCoordRange), anisotropicParam.z).a;
-                        float uD = textureLod(normals, clampCoordRange(tileCoord + vec2(0.0, eps * quadTexelSize.y), fixedCoordRange), anisotropicParam.z).a;
-                        float dD = textureLod(normals, clampCoordRange(tileCoord - vec2(0.0, eps * quadTexelSize.y), fixedCoordRange), anisotropicParam.z).a;
-                        rawData.normal = vec3((lD - rD), (dD - uD), step(abs(lD - rD) + abs(dD - uD), 1e-3));
-                    #endif
-                    rawData.normal = mix(rawData.normal, rippleNormal, wetStrength);
-                    rawData.normal = normalize(tbnMatrix * rawData.normal);
-                #endif
-                texGradX *= albedoTexSize;
-                texGradY *= albedoTexSize;
-                rawData.normal = normalize(mix(tbnMatrix[2], rawData.normal, clamp(inversesqrt(dot(vec4(texGradX, texGradY), vec4(texGradX, texGradY))), 0.0, 1.0)));
-            }
-            else
-        #endif
-    #endif
-    {
-        #ifdef CAULDRON_WAVE
-            #if WATER_TYPE == 0
-                if (isCauldronWater) {
-                    rawData.albedo = vec4(color.rgb * 0.2, 1.0);
-                    vec3 tangentDir = viewPos * tbnMatrix;
-                    rawData.normal = waterWave(worldPos / 32.0, tangentDir);
-                    rawData.normal.xy += rippleNormal.xy * wetStrength;
-                    rawData.smoothness = 1.0;
-                    rawData.metalness = 0.0;
-                    rawData.porosity = 0.0;
-                    rawData.emissive = 0.0;
-                }
-                else
-            #endif
-        #endif
-        {
-            #ifdef SMOOTH_NORMAL
-                normalData = bilinearNormalSample(normals, texcoord, fixedCoordRange, quadTexelSize, albedoTexSize);
-            #endif
-            #ifdef MC_NORMAL_MAP
-                rawData.normal = NORMAL_FORMAT(normalData.xyz);
-                rawData.normal.xy *= NORMAL_STRENGTH;
-            #else
-                rawData.normal = vec3(0.0, 0.0, 1.0);
-            #endif
-            rawData.normal = mix(rawData.normal, rippleNormal, wetStrength);
-            if (liquidNormal.w > 0.5) {
-                rawData.normal = liquidNormal.xyz;
-            }
-        }
-        rawData.normal = normalize(tbnMatrix * rawData.normal);
-
-        vec3 viewDir = viewPos * (-viewDepthInv);
-        float NdotV = dot(rawData.normal, viewDir);
-        vec3 edgeNormal = rawData.normal - viewDir * NdotV;
-        float curveStart = dot(viewDir, tbnMatrix[2]);
-        curveStart += float(curveStart == 0.0) * 1e-6;
-        float weight = clamp(curveStart - curveStart * exp(NdotV / curveStart - 1.0), 0.0, 1.0);
-        weight = max(NdotV, curveStart) - weight;
-        rawData.normal = viewDir * weight + edgeNormal * sqrt(max(1.0 - weight * weight, 0.0) / max(dot(edgeNormal, edgeNormal), 1e-20));
-    }
-    #ifdef DIRECTIONAL_LIGHT_LEVEL
+#ifdef DIRECTIONAL_LIGHT_LEVEL
+    // A light level (0 to 1) on a bumpy surface: more where the normal leans toward brighter ground, less on the other side.
+    // change: the level's from pixel to pixel (x, y)
+    float abzaDirectionalLevel(float level, vec2 change, vec3 normal, float strength) {
         vec3 dPosDX = dFdx(viewPos);
         vec3 dPosDY = dFdy(viewPos);
-        vec3 normal = cross(dPosDX, dPosDY);
+        vec3 toward = dPosDY * change.x - dPosDX * change.y;
+        float towardLength = dot(toward, toward);
+        if (towardLength > 0.0) {
+            vec3 lightDir = cross(toward, cross(dPosDX, dPosDY)) / towardLength;
+            level += dot(lightDir, normal) * strength * 15.0 / dot(lightDir, lightDir) * (level - level * level);
+            level = clamp(level, 0.0, 1.0);
+        }
+        return level;
+    }
+#endif
+
+void main() {
+    vec2 dCoordDX = dFdx(texlmcoord.st);
+    vec2 dCoordDY = dFdy(texlmcoord.st);
+    vec2 textureScale;
+    mat3 tbnMatrix = calcTbnMatrix(dCoordDX, dCoordDY, viewPos, textureScale);
+    AbzaTexturePlace place = abzaTexturePlace(texlmcoord.st, dCoordDX, dCoordDY, textureScale, coordRange);
+
+    float parallaxOffset = 0.0;
+    vec3 parallaxSide = vec3(0.0, 0.0, 1.0);
+    #ifdef PARALLAX
+        #ifdef ABZA_CAULDRON_WAVES
+            if (!abzaCauldronWater())
+        #endif
+        {
+            parallaxOffset = abzaParallax(place, viewPos, tbnMatrix, parallaxSide);
+        }
+    #endif
+
+    vec4 albedoData = abzaTextureColour(place);
+    if (albedoData.w < alphaTestRef) discard;
+    vec4 normalData = vec4(0.0);
+    #ifdef MC_NORMAL_MAP
+        normalData = abzaNormalTexel(place, albedoData);
+    #endif
+    albedoData.rgb *= color;
+
+    GbufferData rawData = abzaBareSurface(albedoData, texlmcoord.pq, tbnMatrix[2], MAT_DEFAULT);
+    rawData.parallaxOffset = parallaxOffset;
+    abzaTerrainMaterial(rawData, place.at);
+
+    vec3 worldPos = viewToWorldPos(viewPos);
+    vec3 mcPos = worldPos + cameraPosition;
+    bool isLiquid = material == 8195 || abzaLiquidSlotOf(material) > 0;
+    vec4 liquidNormal = vec4(0.0, 0.0, 1.0, 0.0);
+    if (isLiquid) {
+        liquidNormal = abzaLiquidSurface(rawData, material, mcPos, mat3(gbufferModelViewInverse) * tbnMatrix, place.at);
+    }
+    abzaTerrainWithoutMap(rawData);
+
+    float viewDepthInv = inversesqrt(dot(viewPos, viewPos));
+    rawData.lightmap.y = abzaOpenSkyLight(rawData.lightmap.y, worldPos, mat3(gbufferModelViewInverse) * tbnMatrix[2]);
+    float wetStrength = 0.0;
+    if (!isLiquid && rawData.materialID != MAT_GRASS) {
+        wetStrength = abzaRainOn(rawData, worldPos, true, abzaCauldronWater());
+    }
+    vec3 rippleNormal = wetStrength > 0.0 ? abzaRainRipples(mcPos, viewDepthInv) : vec3(0.0, 0.0, 1.0);
+
+    #ifdef ABZA_RELIEF_NORMALS
+        if (abzaOnRelief(rawData.parallaxOffset, parallaxSide)) {
+            rawData.normal = abzaReliefNormal(place, tbnMatrix, parallaxSide, rippleNormal, wetStrength);
+        } else
+    #endif
+    {
+        vec3 normal;
+        #ifdef ABZA_CAULDRON_WAVES
+            if (abzaCauldronWater()) {
+                normal = abzaCauldronWaves(rawData, mcPos, tbnMatrix, rippleNormal, wetStrength);
+            } else
+        #endif
+        {
+            normal = liquidNormal.w > 0.5 ? liquidNormal.xyz : abzaTextureNormal(place, normalData, rippleNormal, wetStrength);
+        }
+        rawData.normal = abzaTowardViewer(normalize(tbnMatrix * normal), tbnMatrix[2], viewPos * (-viewDepthInv));
+    }
+
+    #ifdef DIRECTIONAL_LIGHT_LEVEL
         vec2 dLightLevelDX = dFdx(rawData.lightmap);
         vec2 dLightLevelDY = dFdy(rawData.lightmap);
-
-        vec3 blockLightDirHelper = dPosDY * dLightLevelDX.x - dPosDX * dLightLevelDY.x;
-        float blockLightDirHelperLen = dot(blockLightDirHelper, blockLightDirHelper);
-        if (blockLightDirHelperLen > 0.0) {
-            vec3 blockLightDir = cross(blockLightDirHelper, normal) / blockLightDirHelperLen;
-            rawData.lightmap.x += dot(blockLightDir, rawData.normal) * DIRECTIONAL_BLOCK_LIGHT_STRENGTH * 15.0 / dot(blockLightDir, blockLightDir) * (rawData.lightmap.x - rawData.lightmap.x * rawData.lightmap.x);
-            rawData.lightmap.x = clamp(rawData.lightmap.x, 0.0, 1.0);
-        }
-
-        vec3 skyLightDirHelper = dPosDY * dLightLevelDX.y - dPosDX * dLightLevelDY.y;
-        float skyLightDirHelperLen = dot(skyLightDirHelper, skyLightDirHelper);
-        if (skyLightDirHelperLen > 0.0) {
-            vec3 skyLightDir = cross(skyLightDirHelper, normal) / skyLightDirHelperLen;
-            rawData.lightmap.y += dot(skyLightDir, rawData.normal) * DIRECTIONAL_SKY_LIGHT_STRENGTH * 15.0 / dot(skyLightDir, skyLightDir) * (rawData.lightmap.y - rawData.lightmap.y * rawData.lightmap.y);
-            rawData.lightmap.y = clamp(rawData.lightmap.y, 0.0, 1.0);
-        }
+        rawData.lightmap.x = abzaDirectionalLevel(rawData.lightmap.x, vec2(dLightLevelDX.x, dLightLevelDY.x), rawData.normal, DIRECTIONAL_BLOCK_LIGHT_STRENGTH);
+        rawData.lightmap.y = abzaDirectionalLevel(rawData.lightmap.y, vec2(dLightLevelDX.y, dLightLevelDY.y), rawData.normal, DIRECTIONAL_SKY_LIGHT_STRENGTH);
     #endif
     rawData.lightmap =
         clamp(rawData.lightmap + blueNoiseTemporal(gl_FragCoord.st * texelSize).xy * 2.0 / 255.0 - 1.0 / 255.0, 0.0, 1.0) *

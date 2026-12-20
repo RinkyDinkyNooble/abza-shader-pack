@@ -8,11 +8,11 @@
 #ifndef ABZA_FAR_TERRAIN_GLSL
 #define ABZA_FAR_TERRAIN_GLSL
 
-#define ABZA_FAR_PROTOCOL 1
+#include "/abza/CompanionLink.glsl"
 
 // far_depth: r the opaque surface's depth, g the translucent surface's in front of it, 1 where there is none
 uniform sampler2D scFarDepth;
-// far_info (far_info_still without TAA), 12 x 1: (4242, protocol, drawn, frame), (near, far, range, chunk radius),
+// far_info (far_info_still without TAA), 12 x 1: (magic, protocol, drawn, frame), (near, far, range, chunk radius),
 // (projection [0].x, [1].y, jitter), (width, height), then the far shadow map's (abza/far/FarShadow.glsl)
 uniform sampler2D scFarInfo;
 
@@ -25,7 +25,7 @@ bool abzaFarDrawn() {
     if (abzaFarDrawnRead < 0) {
         vec4 header = texelFetch(scFarInfo, ivec2(0, 0), 0);
         vec2 size = texelFetch(scFarInfo, ivec2(3, 0), 0).xy;
-        abzaFarDrawnRead = int(header.x == 4242.0 && header.y == float(ABZA_FAR_PROTOCOL) && header.z == 1.0 && size == screenSize);
+        abzaFarDrawnRead = int(abzaLinked(header.xy, ABZA_SC_MAGIC, ABZA_SC_FAR_PROTOCOL) && header.z == 1.0 && size == screenSize);
     }
     return abzaFarDrawnRead == 1;
 }
@@ -40,16 +40,31 @@ float abzaFarRange() {
     return abzaFarDrawn() ? max(texelFetch(scFarInfo, ivec2(1, 0), 0).z, far) : far;
 }
 
-// A projection with the far layers' depth mapping in place of its own
-mat4 abzaFarDepthMapping(mat4 projection) {
+// Whether a point relative to the camera lies past the chunk terrain, where the far terrain is drawn: from 0, a chunk inside
+// the edge, to 1 at the edge and beyond (a cylinder: far_info's chunk radius, horizontally and vertically). 0 when not drawn
+float abzaPastChunks(vec3 worldPos) {
+    if (!abzaFarDrawn()) {
+        return 0.0;
+    }
+    float radius = texelFetch(scFarInfo, ivec2(1, 0), 0).w;
+    return smoothstep(radius - 16.0, radius, max(length(worldPos.xz), abs(worldPos.y)));
+}
+
+// The far layers' depth mapping as a projection holds it, [2].z and [3].z. Written into a local matrix where it is needed: NVIDIA's
+// compiler lost what a function wrote into a matrix it was given as a parameter
+vec2 abzaFarMapping() {
     vec2 planes = abzaFarPlanes();
-    projection[2].z = -(planes.y + planes.x) / (planes.y - planes.x);
-    projection[3].z = -2.0 * planes.y * planes.x / (planes.y - planes.x);
-    return projection;
+    return vec2(-(planes.y + planes.x), -2.0 * planes.y * planes.x) / (planes.y - planes.x);
 }
 
 mat4 abzaFarProjection() {
-    return abzaFarDrawn() ? abzaFarDepthMapping(gbufferProjection) : gbufferProjection;
+    mat4 projection = gbufferProjection;
+    if (abzaFarDrawn()) {
+        vec2 mapping = abzaFarMapping();
+        projection[2].z = mapping.x;
+        projection[3].z = mapping.y;
+    }
+    return projection;
 }
 
 mat4 abzaFarProjectionInverse() {
@@ -64,11 +79,30 @@ mat4 abzaFarProjectionInverse() {
 
 // Last frame's projection with this frame's depth mapping (the far layers' planes change only with the render distance)
 mat4 abzaFarPreviousProjection() {
-    return abzaFarDrawn() ? abzaFarDepthMapping(gbufferPreviousProjection) : gbufferPreviousProjection;
+    mat4 projection = gbufferPreviousProjection;
+    if (abzaFarDrawn()) {
+        vec2 mapping = abzaFarMapping();
+        projection[2].z = mapping.x;
+        projection[3].z = mapping.y;
+    }
+    return projection;
+}
+
+// The far layers' texel under a screen texel. They fill their textures also where the Super Resolution mod has the pack
+// draw into a part of the screen's
+ivec2 abzaFarLayerTexel(ivec2 texel) {
+    #if SR_ENABLE
+        return ivec2((vec2(texel) + 0.5) * upscaleRatio);
+    #else
+        return texel;
+    #endif
 }
 
 // The opaque (x) and translucent (y) far depth at a screen coordinate, 1 where nothing far was drawn
 vec2 abzaFarDepths(vec2 coord) {
+    #if SR_ENABLE
+        coord *= upscaleRatio;
+    #endif
     return abzaFarDrawn() ? textureLod(scFarDepth, coord, 0.0).rg : vec2(1.0);
 }
 
@@ -89,11 +123,11 @@ vec4 abzaFarGatherNearest(vec2 coord) {
         return vec4(1.0);
     }
     ivec2 base = ivec2(floor(coord * screenSize - 0.5));
-    ivec2 last = ivec2(screenSize) - 1;
-    vec2 d0 = texelFetch(scFarDepth, clamp(base + ivec2(0, 1), ivec2(0), last), 0).rg;
-    vec2 d1 = texelFetch(scFarDepth, clamp(base + ivec2(1, 1), ivec2(0), last), 0).rg;
-    vec2 d2 = texelFetch(scFarDepth, clamp(base + ivec2(1, 0), ivec2(0), last), 0).rg;
-    vec2 d3 = texelFetch(scFarDepth, clamp(base, ivec2(0), last), 0).rg;
+    ivec2 last = ivec2(screenSize * screenEdge) - 1;
+    vec2 d0 = texelFetch(scFarDepth, abzaFarLayerTexel(clamp(base + ivec2(0, 1), ivec2(0), last)), 0).rg;
+    vec2 d1 = texelFetch(scFarDepth, abzaFarLayerTexel(clamp(base + ivec2(1, 1), ivec2(0), last)), 0).rg;
+    vec2 d2 = texelFetch(scFarDepth, abzaFarLayerTexel(clamp(base + ivec2(1, 0), ivec2(0), last)), 0).rg;
+    vec2 d3 = texelFetch(scFarDepth, abzaFarLayerTexel(clamp(base, ivec2(0), last)), 0).rg;
     return vec4(min(d0.x, d0.y), min(d1.x, d1.y), min(d2.x, d2.y), min(d3.x, d3.y));
 }
 

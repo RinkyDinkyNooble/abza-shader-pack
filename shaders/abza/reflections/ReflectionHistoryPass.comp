@@ -1,0 +1,53 @@
+//
+//  ABZA Shader: the rays of rough reflections averaged with those of the frames before (composite1_a, between the rays and their
+//  filter); and the sky's light from above for the next frame's rays
+//
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+
+// The pixel's screen coordinate (libs/GbufferData.glsl)
+vec2 texcoord = vec2(0.0);
+
+#include "/settings/CloudSettings.glsl"
+#include "/settings/GlobalSettings.glsl"
+#include "/libs/Uniform.glsl"
+#include "/libs/Common.glsl"
+#if defined SHADOW_AND_SKY && ABZA_AIR == 1
+    #include "/libs/Atmosphere.glsl"
+#endif
+#include "/libs/GbufferData.glsl"
+#include "/abza/reflections/ReflectedSkyLight.glsl"
+#include "/abza/reflections/ReflectionAccumulation.glsl"
+#include "/abza/reflections/HandReflections.glsl"
+
+void main() {
+    #ifdef REFLECTION
+        ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+        if (all(lessThan(texel, ivec2(screenSize * screenEdge)))) {
+            texcoord = (vec2(texel) + 0.5) * texelSize;
+            vec4 ray = imageLoad(abzaRA, abzaRARays(texel));
+            // (what the filter reads where nothing is kept)
+            imageStore(abzaRA, abzaRAWritten(texel), ray);
+            // (0: no reflection, or one that isn't blurred)
+            if (ray.w != 0.0 && !abzaHandMarked(ray.w)) {
+                float frontDepth = texelFetch(depthtex0, texel, 0).r;
+                float solidDepth = texelFetch(depthtex1, texel, 0).r;
+                #ifdef LOD
+                    frontDepth += float(frontDepth == 1.0) * getLodDepthWater(texcoord);
+                    solidDepth += float(solidDepth == 1.0) * getLodDepthSolid(texcoord);
+                #endif
+                // Opaque surfaces only
+                if (frontDepth >= solidDepth) {
+                    abzaReflectionAccumulate(texel, getGbufferData(texel, texcoord), solidDepth, ray);
+                }
+            }
+            abzaRAStoreNothing(texel);
+        }
+        #if defined SHADOW_AND_SKY && ABZA_AIR == 1
+            if (gl_GlobalInvocationID.xy == uvec2(0)) {
+                abzaReflectedSkyLight = vec4(atmosphereScatteringUp(sunDirection.y, 30.0), 0.0);
+            }
+        #endif
+    #endif
+}

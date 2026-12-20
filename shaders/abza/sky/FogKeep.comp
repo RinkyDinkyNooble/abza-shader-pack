@@ -1,0 +1,42 @@
+//
+//  ABZA Shader: keeps Shaders Companion's fog data in a storage buffer for every program (deferred_b; see
+//  abza/sky/PlaceWeather.glsl): the info texture each frame, the fog map at 32 blocks a cell, a sixteenth of it each frame
+//
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const ivec3 workGroups = ivec3(32, 2, 1);
+
+#include "/settings/GlobalSettings.glsl"
+#include "/libs/Uniform.glsl"
+
+#ifdef ABZA_WORLD_FOG
+    uniform sampler2D scFogInfo;
+    uniform sampler3D scFogMap;
+#endif
+
+void main() {
+    #ifdef ABZA_WORLD_FOG
+        // (Without the mod Oculus binds Minecraft's 16 x 16 missing texture under every name)
+        bool there = textureSize(scFogInfo, 0) == ivec2(24, 9) && textureSize(scFogMap, 0).z == 5;
+        if (gl_WorkGroupID.xy == uvec2(0u)) {
+            for (int i = int(gl_LocalInvocationIndex); i < 216; i += 64) {
+                abzaFogKeptInfo[i] = there ? texelFetch(scFogInfo, ivec2(i % 24, i / 24), 0) : vec4(0.0);
+            }
+        }
+        if (!there) {
+            return;
+        }
+        ivec2 cell = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, (frameCounter & 15) * 16);
+        vec2 coord = (vec2(cell) + 0.5) / float(ABZA_FOG_KEPT_SIDE);
+        vec4 land = textureLod(scFogMap, vec3(coord, 0.1), 0.0);
+        vec4 tint = textureLod(scFogMap, vec3(coord, 0.7), 0.0);
+        vec4 falls = textureLod(scFogMap, vec3(coord, 0.9), 0.0);
+        int at = cell.y * ABZA_FOG_KEPT_SIDE + cell.x;
+        const int plane = ABZA_FOG_KEPT_SIDE * ABZA_FOG_KEPT_SIDE;
+        abzaFogKeptCells[at] = packUnorm4x8(vec4(falls.rgb, land.b));
+        abzaFogKeptCells[at + plane] = packHalf2x16(land.rg);
+        abzaFogKeptCells[at + 2 * plane] = packUnorm4x8(textureLod(scFogMap, vec3(coord, 0.3), 0.0) / ABZA_FOG_KEPT_WEIGHT);
+        abzaFogKeptCells[at + 3 * plane] = packUnorm4x8(textureLod(scFogMap, vec3(coord, 0.5), 0.0) / ABZA_FOG_KEPT_WEIGHT);
+        abzaFogKeptCells[at + 4 * plane] = packUnorm4x8(vec4(tint.rgb, land.a));
+    #endif
+}

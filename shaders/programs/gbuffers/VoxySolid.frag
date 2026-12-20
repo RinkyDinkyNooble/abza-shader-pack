@@ -117,7 +117,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
         #if RAIN_PUDDLE == 1
             wetStrength = clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
         #elif RAIN_PUDDLE == 2
-            wetStrength = groundWetStrength(mcPos, worldNormal.y, 1.0, outdoor);
+            wetStrength = groundWetStrength(mcPos, worldNormal.y, 1.0, outdoor, rainyStrength);
         #endif
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
 

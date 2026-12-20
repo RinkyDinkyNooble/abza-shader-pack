@@ -40,14 +40,21 @@ out vec3 worldNormal;
 out vec2 texcoord;
 out vec2 shadowOffset;
 out float distortFixValue;
+// 1 on the local player's model with what it wears and holds, 0 on everything else
+flat out float abzaOwnModel;
 
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/PhysicsOcean.glsl"
 
-#define ABZA_VOXEL_WRITE
+uniform int renderStage;
+uniform int entityId;
+// entity.properties: minecraft:player
+#define ABZA_PLAYER_ID 10000
+#define ABZA_WSR_WRITE
 #include "/abza/reflections/Voxels.glsl"
+#include "/abza/reflections/PlayerModel.glsl"
 
 const int shadowMapResolution = 2048; // [64 128 256 512 1024 2048 4096 8192 16384]
 const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
@@ -55,6 +62,8 @@ const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
 void main() {
     #ifdef ABZA_WSR
         abzaVoxelize(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st, mc_midTexCoord.st, int(mc_Entity.x));
+    #endif
+    #ifdef ABZA_WSR_PLAYER
         abzaCapturePlayer(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st);
     #endif
     #if defined SHADOW_AND_SKY || defined END_FLASH
@@ -82,6 +91,7 @@ void main() {
         #endif
         vec3 worldPos = mat3(shadowModelViewInverse) * viewPos.xyz + shadowModelViewInverse[3].xyz;
         distortFixValue = dot(worldPos, worldNormal);
+        abzaOwnModel = float(entityId == ABZA_PLAYER_ID && dot(worldPos, worldPos) < 6.25);
 
         #ifdef PLANT_WAVE
             int material = int(mc_Entity.x);
@@ -147,9 +157,10 @@ void main() {
         worldNormal = vec3(0.0);
         texcoord = vec2(0.0);
         shadowOffset = vec2(0.0);
+        abzaOwnModel = 0.0;
         gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
     #endif
-    #if defined ABZA_WSR && ABZA_DIRECT_LIGHT == 0
+    #if defined ABZA_WSR_PLAYER && ABZA_DIRECT_LIGHT == 0
         gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
     #endif
 }

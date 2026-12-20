@@ -1,7 +1,7 @@
 //
 //  ABZA Shader: the NaN/Inf debug view's main for a pass (abza/debug/NanDebug.glsl). Before including, define
 //  ABZA_NAN_PASS (the pass's bit) and ABZA_NAN_OUTPUTS (abzaNanBad of each output, joined with ||);
-//  ABZA_NAN_SCALE for a pass drawn at 1 / N resolution, ABZA_NAN_TILED for one drawn as screen-sized tiles side by side.
+//  ABZA_NAN_SCALE for a pass drawn at 1 / N resolution, ABZA_NAN_TILED for one drawn as screen-sized tiles.
 //
 
 #ifdef NAN_DEBUG_VIEW
@@ -24,7 +24,7 @@
         #else
             if (bad) {
                 #if defined ABZA_NAN_TILED
-                    ivec2 pixel = ivec2(mod(gl_FragCoord.x, screenSize.x), gl_FragCoord.y);
+                    ivec2 pixel = ivec2(mod(gl_FragCoord.xy, screenSize));
                     abzaNanMark(pixel, 1, ABZA_NAN_PASS);
                 #elif defined ABZA_NAN_SCALE
                     abzaNanMark(ivec2(gl_FragCoord.xy) * ABZA_NAN_SCALE, ABZA_NAN_SCALE, ABZA_NAN_PASS);

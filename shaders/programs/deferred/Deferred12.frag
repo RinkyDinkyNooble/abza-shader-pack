@@ -20,7 +20,7 @@
 
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out vec4 texBuffer5;
-layout(location = 2) out float texBuffer10;
+layout(location = 2) out vec4 texBuffer10;
 
 in vec2 texcoord;
 
@@ -42,211 +42,26 @@ in vec2 texcoord;
 #include "/libs/GbufferData.glsl"
 #include "/abza/lighting/GI.glsl"
 #include "/abza/lighting/AO.glsl"
+#include "/abza/lighting/Ambient.glsl"
+#include "/abza/lighting/NightLight.glsl"
+#include "/abza/lighting/Material.glsl"
+#include "/abza/lighting/HeldLight.glsl"
 #ifdef ABZA_LATTICE_AO
     #include "/abza/lattice/Lattice.glsl"
 #endif
 
-// https://graphics.stanford.edu/%7Eseander/bithacks.html#CountBitsSetParallel | license: public domain
-uint CountBits(uint v)
-{
-    v = v - ((v >> 1u) & 0x55555555u);
-    v = (v & 0x33333333u) + ((v >> 2u) & 0x33333333u);
-    return ((v + (v >> 4u) & 0xF0F0F0Fu) * 0x1010101u) >> 24u;
-}
-
-// Edited from https://www.shadertoy.com/view/XcdBWf, here is the source License:
-/*
-    This work is licensed under a dual license, public domain and MIT, unless noted otherwise. Choose the one that best suits your needs:
-
-    CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
-    To the extent possible under law, the author has waived all copyrights and related or neighboring rights to this work.
-
-    or
-
-    The MIT License
-    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
-    to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
-    and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-    The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
-    DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
-    THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-*/
-
-float ArcTan11(vec2 dir)// == ArcTan(dir) / Pi
-{
-    float x = abs(dir.x);
-    float y =     dir.y;
-
-    //float u = 2.0 + x * (1.27324 + x * (-0.189431 + x * (0.0908837 + x * (-0.0511549 + (0.0236728 - 0.005618 * x) * x))));
-    float u = 2.0 + x * (1.27324 + x * (-0.189431 + (0.08204 - 0.0242564 * x) * x));
-
-    float f = y / u;
-
-    if(dir.x < 0.0) f = signI(dir.y) - f;
-
-    return f;
-}
-
-float ACosPoly(float x)
-{
-    return 1.5707963267948966 + (-0.20491203466059038 + 0.04832927023878897 * x) * x;
-}
-
-float ACos_Approx(float x)
-{
-    float u = ACosPoly(abs(x)) * sqrt(1.0 - abs(x));
-
-    return x < 0.0 ? PI - u : u;
-}
-
-float ACos(float x)
-{
-    return ACos_Approx(clamp(x, -1.0, 1.0));
-}
-
-vec2 ACos(vec2 x)
-{
-    return vec2(ACos(x.x), ACos(x.y));
-}
-
-float ASin01_Approx(float x)// x: [0,1]
-{
-    return 1.5707963267948966 - ACosPoly(x) * sqrt(1.0 - x);
-}
-
-vec4 GetQuaternion(vec3 to)
-{
-    vec3 xyz = vec3( to.y,-to.x, 0.0);// cross(from, to);
-    float s  =                  -to.z;//   dot(from, to);
-
-    if (s < -0.999999) {
-        return vec4(1.0, 0.0, 0.0, 0.0);
-    }
-    float u = inversesqrt(max(0.0, s * 0.5 + 0.5));// rcp(cosine half-angle formula)
-
-    s    = 1.0 / u;
-    xyz *= u * 0.5;
-
-    return vec4(xyz, s);
-}
-
-vec2 cmul(vec2 c0, vec2 c1)
-{
-    return vec2(c0.x * c1.x - c0.y * c1.y,
-                c0.y * c1.x + c0.x * c1.y);
-}
-
-float SamplePartialSlice(float x, float sin_thVN)
-{
-    const float Pi   = 3.1415926535897930;
-    const float Pi05 = 1.5707963267948966;
-
-    if((abs(x) - 0.5) < 0.5) {
-        uint sgn = floatBitsToUint(x) & 0x80000000u;
-        x = abs(x);
-
-        float s = sin_thVN;
-
-        float o = s - s * s;
-        float slp0 = 1.0 / (1.0 + (Pi  - 1.0        ) * (s - o * 0.30546           ));
-        float slp1 = 1.0 / (1.0 - (1.0 - exp2(-20.0)) * (s + o * mix(0.5, 0.785, s)));
-
-        float k = mix(0.1, 0.25, s);
-
-        float a = 1.0 - (Pi - 2.0) / (Pi - 1.0);
-        float b = 1.0 / (Pi - 1.0);
-
-        float d0 =   a - slp0 * b;
-        float d1 = 1.0 - slp1;
-
-        float f0 = d0 * (Pi * x - ASin01_Approx(x));
-        float f1 = d1 * (     x - 1.0);
-
-        float kk = k * k;
-
-        float h0 = sqrt(f0*f0 + kk) - k;
-        float h1 = sqrt(f1*f1 + kk) - k;
-
-        float hh = (h0 * h1) / max(h0 + h1, 1e-20);
-
-        float y = x - sqrt(hh*(hh + 2.0*k));
-        x = uintBitsToFloat(floatBitsToUint(y) ^ sgn);
-    }
-    return x;
-}
-
-// vvsN: view vec space normal | rnd01: [0, 1]
-vec2 SamplePartialSliceDir(vec3 vvsN, float rnd01)
-{
-    float ang0 = rnd01 * PI * 2.0;
-
-    vec2 dir0 = vec2(cos(ang0), sin(ang0));
-
-    float l = inversesqrt(dot(vvsN.xy, vvsN.xy));
-    float l2 = 1.0 / l;
-
-    if(l2 > 0.0) {
-        vec2 n = vvsN.xy * l;
-
-        // align n with x-axis
-        dir0 = cmul(dir0, n * vec2(1.0, -1.0));
-
-        // sample slice angle
-        float ang;
-        {
-            float x = ArcTan11(dir0);
-            float sinNV = l2;
-
-            ang = SamplePartialSlice(x, sinNV) * PI;
-        }
-
-        // ray space slice direction
-        vec2 dir = vec2(cos(ang), sin(ang));
-
-        // align x-axis with n
-        dir0 = cmul(dir, n);
-    }
-    return dir0;
-}
-
-vec2 SliceRelCDF_Cos(vec2 x, float angN, float sinN)
-{
-    vec2 phi = x * PI * 2.0 - PI;
-
-    return -cos(angN - phi) - phi * sinN;
-}
-
-// transform v by unit quaternion q.xy0s
-vec3 Transform_Qz0(vec3 v, vec4 q)
-{
-    float k = v.y * q.x - v.x * q.y;
-    float g = 2.0 * (v.z * q.w + k);
-
-    vec3 r;
-    r.xy = v.xy + q.yx * vec2(g, -g);
-    r.z  = v.z  + 2.0 * (q.w * k - v.z * dot(q.xy, q.xy));
-
-    return r;
-}
-
-// transform v.xy0 by unit quaternion q.xy0s
-vec3 Transform_Vz0Qz0(vec2 v, vec4 q)
-{
-    float o = q.x * v.y;
-    float c = q.y * v.x;
-
-    vec3 b = vec3( o - c,
-                  -o + c,
-                   o - c);
-
-    return vec3(v, 0.0) + 2.0 * (b * q.yxw);
-}
-
 #include "/abza/lighting/AOTrace.glsl"
+#include "/abza/lighting/EntityShade.glsl"
 
-vec4 screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord, float isOriginNotHand) {
+// What the trace finds around a surface: the light that bounces onto it (rgb) and the share of the sky hidden from it (a); the
+// share hidden close by, its creases; the light mobs and vehicles take (EntityShade.glsl)
+struct AbzaTraced {
+    vec4 light;
+    float crease;
+    float entityShade;
+};
+
+AbzaTraced screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord, float isOriginNotHand) {
     vec3 viewDir = -normalize(originViewPos);
     vec4 Q_toV = GetQuaternion(viewDir);
     vec4 Q_fromV = Q_toV * vec4(vec3(-1.0), 1.0);
@@ -264,6 +79,7 @@ vec4 screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord,
     #endif
 
     vec4 totalSamples = vec4(0.0);
+    float creaseSum = 0.0;
     for (int i = 0; i < ABZA_VB_TRACES; i++) {
         const float r2Double = 0.7548776662;
         noise = fract(noise + vec2(r2Double, r2Double * r2Double));
@@ -354,27 +170,9 @@ vec4 screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord,
                     vec3 deltaPosFront = sampleViewPos - originViewPos;
                     vec3 deltaPosBack = deltaPosFront + sampleViewPos * inversesqrt(clamp(dot(sampleViewPos, sampleViewPos) * (0.1 + 0.15 * isOriginNotHand), 0.0, 1.0)) * 0.1;
 
-                    vec2 horCos = vec2(dot(deltaPosFront, viewDir) * inversesqrt(dot(deltaPosFront, deltaPosFront)),
-                                       dot(deltaPosBack , viewDir) * inversesqrt(dot(deltaPosBack , deltaPosBack )));
-
-                    vec2 horAng = ACos(horCos);
-
-                    // shift relative angles from V to N + map to [0,1]
-                    vec2 hor01 = clamp((horAng + angN) / PI + 0.5, 0.0, 1.0);
-
-                    // map to slice relative distribution
-                    hor01 = SliceRelCDF_Cos(hor01, angN, sinN);
-
-                    // partial slice re-mapping
-                    hor01 = hor01 * w0_remap_mul + w0_remap_add;
-
-                    uvec2 horInt = (floatBitsToUint(hor01) >> 17) & 0x3Fu;
-                    uint mX = horInt.x < 32u ? 0xFFFFFFFFu <<        horInt.x  : 0u;
-                    uint mY = horInt.y != 0u ? 0xFFFFFFFFu >> (32u - horInt.y) : 0u;
-                    uint occBits0 = mX & mY;
-
+                    uint occBits0 = abzaOccluderBits(deltaPosFront, deltaPosBack, viewDir, angN, sinN, w0_remap_mul, w0_remap_add);
                     uint visBits0 = occBits0 & (~occBits);
-                    abzaCreaseSample(creaseBits, deltaPosFront, sampleViewPos, viewDir, angN, sinN, w0_remap_mul, w0_remap_add);
+                    creaseSum += abzaCreaseSample(creaseBits, deltaPosFront, sampleViewPos, viewDir, angN, sinN, w0_remap_mul, w0_remap_add);
                     #ifdef VBGI
                         if(visBits0 != 0u) {
                             float vis0 = float(CountBits(visBits0)) * (1.0 / 32.0);
@@ -389,8 +187,84 @@ vec4 screenSpaceVisibiliyBitmask(vec3 originViewPos, vec3 normal, vec2 texcoord,
             totalSamples.a += occ0;
         }
     }
-    totalSamples /= ABZA_VB_TRACES;
-    return totalSamples;
+    const float slices = 32.0 * float(ABZA_VB_TRACES);
+    return AbzaTraced(totalSamples / ABZA_VB_TRACES, creaseSum * isOriginNotHand / slices, 0.0);
+}
+
+// How far the normal map turns a surface toward the light source in the player's hand
+float abzaHeldTilt(GbufferData gbufferData, vec3 worldPos) {
+    float tilt = 0.0;
+    #if defined IS_IRIS && defined DIRECTIONAL_LIGHT_LEVEL
+        vec3 viewOffset = worldToViewPos(worldPos + relativeEyePosition);
+        tilt = (dot(viewOffset, gbufferData.geoNormal) - dot(viewOffset, gbufferData.normal)) * inversesqrt(dot(viewOffset, viewOffset));
+        tilt = signMul(sqrt(abs(tilt)), tilt) * DIRECTIONAL_BLOCK_LIGHT_STRENGTH;
+    #endif
+    return tilt;
+}
+
+// What is hidden from a surface at viewPos and the light that bounces onto it, this frame's trace blended with the frames before:
+// light, crease and entityShade are kept for the next frame, occlusion and shadeCrease shade the surface. blendWeight: this
+// frame's share, all of it on the selection outline (isLine), which takes no occlusion, crease shading or bounce light and
+// keeps none (Deferred11)
+AbzaTraced abzaHiddenLight(GbufferData gbufferData, vec3 viewPos, float isOriginNotHand, bool isLine, float blendWeight, out float occlusion, out float shadeCrease) {
+    ivec2 texel = ivec2(gl_FragCoord.st);
+    #ifdef ABZA_LATTICE_AO
+        // Ambient occlusion and crease shading baked into Shaders Companion's lattice where it covers the surface: no
+        // noise, no history. Its window reaches at least 24 blocks from the camera; VBAO takes over from 18 to 23 blocks.
+        float latticeOcclusion = 0.0;
+        float latticeCrease = 0.0;
+        float latticeShare = 0.0;
+        if (isOriginNotHand > 0.5 && !isLine && gbufferData.depth >= 0.0) {
+            vec3 latticeNormal = normalize(mat3(gbufferModelViewInverse) * gbufferData.geoNormal);
+            latticeShare = abzaLatticeOcclusionAt(viewToWorldPos(viewPos), latticeNormal, true, latticeOcclusion, latticeCrease);
+        }
+    #endif
+
+    AbzaTraced found = AbzaTraced(vec4(0.0), 0.0, 0.0);
+    #ifdef ABZA_VB_TRACE
+        bool traces = !isLine;
+        #if defined ABZA_LATTICE_AO && !defined VBGI
+            // Where the lattice alone answers, the visibility bitmask isn't traced
+            traces = traces && latticeShare < 1.0;
+        #endif
+        #if !defined HAND_AMBIENT_OCCLUSION && !defined VBGI
+            // The hand and held items take neither ambient occlusion nor bounce light
+            traces = traces && isOriginNotHand > 0.5;
+        #endif
+        if (traces) {
+            found = screenSpaceVisibiliyBitmask(viewPos, gbufferData.normal, texcoord, isOriginNotHand);
+            #ifndef AMBIENT_OCCLUSION
+                found.light.w = 0.0;
+            #endif
+        }
+    #endif
+
+    found.light = mix(texelFetch(colortex5, texel, 0), found.light, blendWeight);
+    found.crease = abzaCrease(texel, found.crease, blendWeight);
+    #ifdef ABZA_ENTITY_SHADE
+        if (latticeShare > 0.0) {
+            found.entityShade = abzaEntityShadeSmooth(texel, viewPos, gbufferData.geoNormal, gbufferData.parallaxOffset, 1.0 / blendWeight);
+            abzaAddEntityShade(found.entityShade, latticeOcclusion, latticeCrease);
+        }
+    #endif
+
+    occlusion = found.light.w * (1.0 - 0.15 * blendWeight);
+    shadeCrease = found.crease;
+    #ifdef ABZA_LATTICE_AO
+        occlusion = mix(occlusion, latticeOcclusion, latticeShare);
+        shadeCrease = mix(shadeCrease, latticeCrease, latticeShare);
+        if (latticeShare >= 1.0) {
+            // Kept as the history VBAO starts from if the surface leaves the field
+            found.light.w = latticeOcclusion;
+            found.crease = latticeCrease;
+        }
+    #endif
+    #ifndef HAND_AMBIENT_OCCLUSION
+        // No ambient occlusion on the hand and held items; their bounce light stays
+        occlusion *= isOriginNotHand;
+        shadeCrease *= isOriginNotHand;
+    #endif
+    return found;
 }
 
 void main() {
@@ -412,116 +286,41 @@ void main() {
         gbufferData.depth -= isHand;
         viewPos = screenToViewPos(texcoord, gbufferData.depth - 1e-7);
     }
-    vec4 currData = vec4(0.0);
-    float crease = 0.0;
+    AbzaTraced kept = AbzaTraced(vec4(0.0), 0.0, 0.0);
+    // rgb: Deferred11's light; a: the frames the surface's history holds
     vec4 colorData = texelFetch(colortex3, texel, 0);
+    vec3 color = colorData.rgb;
     if (abs(gbufferData.depth) < 1.0) {
-        // Merge some vec3s into floats to save registers
         float NdotV = clamp(dot(viewPos, -gbufferData.normal) * inversesqrt(dot(viewPos, viewPos)), 0.0, 1.0);
-        vec3 plantSkyNormal = mat3(gbufferModelViewInverse) * gbufferData.normal;
-        if (gbufferData.materialID == MAT_GRASS) {
-            plantSkyNormal = vec3(0.0, 1.0, 0.0);
-        }
-        float skyLightStrength = pow2(1.0 / (0.75 - 0.75 * 0.75 / (1.0 + 0.75) * gbufferData.lightmap.y) - 1.0 / 0.75) *
-            (plantSkyNormal.y * 0.3 + 0.6 + mix(dot(plantSkyNormal, sunDirection), dot(plantSkyNormal, shadowDirection), clamp(-sunDirection.y * 10.0, 0.0, 1.0)) * 0.2);
-        #ifdef IS_IRIS
-            vec3 worldPos = viewToWorldPos(viewPos);
-            float eyeRelatedDistance = length(worldPos + relativeEyePosition);
-            gbufferData.lightmap.x = max(gbufferData.lightmap.x, heldBlockLightValue / 15.0 * clamp(1.0 - eyeRelatedDistance / 15.0, 0.0, 1.0));
-            #ifdef DIRECTIONAL_LIGHT_LEVEL
-                vec3 viewOffset = worldToViewPos(worldPos + relativeEyePosition);
-                float normalAngle = (dot(viewOffset, gbufferData.geoNormal) - dot(viewOffset, gbufferData.normal)) * inversesqrt(dot(viewOffset, viewOffset));
-                normalAngle = signMul(sqrt(abs(normalAngle)), normalAngle);
-                gbufferData.lightmap.x += normalAngle * DIRECTIONAL_BLOCK_LIGHT_STRENGTH * (gbufferData.lightmap.x - gbufferData.lightmap.x * gbufferData.lightmap.x);
-                gbufferData.lightmap.x = clamp(gbufferData.lightmap.x, 0.0, 1.0);
-            #endif
-        #endif
-
-        viewPos += gbufferData.geoNormal * 3e-3;
-        #ifdef ABZA_LATTICE_AO
-            // Ambient occlusion and crease shading baked into Shaders Companion's lattice where it covers the surface: no
-            // noise, no history. Its window reaches at least 24 blocks from the camera; VBAO takes over from 18 to 23 blocks.
-            float latticeOcclusion = 0.0;
-            float latticeCrease = 0.0;
-            float latticeShare = 0.0;
-            if (isOriginNotHand > 0.5 && !isLine && gbufferData.depth >= 0.0) {
-                vec3 latticePos = mat3(gbufferModelViewInverse) * viewPos + gbufferModelViewInverse[3].xyz;
-                vec3 latticeNormal = normalize(mat3(gbufferModelViewInverse) * gbufferData.geoNormal);
-                latticeShare = abzaLatticeOcclusionAt(latticePos, latticeNormal, true, latticeOcclusion, latticeCrease);
-            }
-        #endif
-        // No ambient occlusion, crease shading or bounce light on the selection outline, and no history (Deferred11)
-        #ifdef ABZA_VB_TRACE
-            bool traced = !isLine;
-            #if defined ABZA_LATTICE_AO && !defined VBGI
-                // Where the lattice alone answers, the visibility bitmask isn't traced
-                traced = traced && latticeShare < 1.0;
-            #endif
-            if (traced) {
-                currData = screenSpaceVisibiliyBitmask(viewPos, gbufferData.normal, texcoord, isOriginNotHand);
-                #ifndef AMBIENT_OCCLUSION
-                    currData.w = 0.0;
-                #endif
-            }
-        #endif
-        vec4 prevData = texelFetch(colortex5, texel, 0);
+        vec3 worldPos = viewToWorldPos(viewPos);
+        float occlusion;
+        float crease;
         float blendWeight = isLine ? 1.0 : clamp(1.0 / colorData.w, 0.0, 1.0);
-        currData = mix(prevData, currData, blendWeight);
-        crease = abzaCrease(texel, isOriginNotHand, blendWeight, float(ABZA_VB_TRACES));
-        float occlusion = currData.w * (1.0 - 0.15 * blendWeight);
-        float shadeCrease = crease;
-        #ifdef ABZA_LATTICE_AO
-            occlusion = mix(occlusion, latticeOcclusion, latticeShare);
-            shadeCrease = mix(crease, latticeCrease, latticeShare);
-            if (latticeShare >= 1.0) {
-                // Kept as the history VBAO starts from if the surface leaves the field
-                currData.w = latticeOcclusion;
-                crease = latticeCrease;
+        kept = abzaHiddenLight(gbufferData, viewPos + gbufferData.geoNormal * 3e-3, isOriginNotHand, isLine, blendWeight, occlusion, crease);
+        color = abzaCreaseDirect(color, gbufferData.albedo.rgb, gbufferData.emissive, crease);
+
+        vec3 worldNormal = mat3(gbufferModelViewInverse) * gbufferData.normal;
+        vec2 sides = vec2(1.0);
+        #ifdef ABZA_HELD_LIGHT
+            if (gbufferData.materialID == MAT_HAND) {
+                sides = abzaHeldSides(worldNormal, gbufferData.lightmap.x, gbufferData.lightmap.y, worldPos);
             }
         #endif
-        colorData.rgb = abzaCreaseDirect(colorData.rgb, gbufferData.albedo.rgb, gbufferData.emissive, shadeCrease);
-
-        vec3 lightColor = vec3(BASIC_LIGHT);
-        #ifdef MOD_NIGHT_VISION_COMPAT
-            lightColor += pow(texelFetch(colortex4, ivec2(0), 0).rgb, vec3(2.2)) * NIGHT_VISION_BRIGHTNESS;
-        #else
-            lightColor += nightVision * NIGHT_VISION_BRIGHTNESS;
-        #endif
-        const float fadeFactor = VANILLA_BLOCK_LIGHT_FADE;
-        vec3 blockLight = pow2(1.0 / (fadeFactor - fadeFactor * fadeFactor / (1.0 + fadeFactor) * gbufferData.lightmap.x) - 1.0 / fadeFactor) * commonLightColor;
-        lightColor += blockLight;
-        #ifdef SHADOW_AND_SKY
-            lightColor +=
-                skyLightStrength *
-                abzaSkyFill(skyColorUp, sunColor, ABZA_AMBIENT * SHADE_FILL, weatherStrength) *
-                (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength);
-        #endif
-        lightColor *= (1.0 - occlusion);
+        vec3 lightColor = abzaAmbientLight(
+            gbufferData.lightmap.x, gbufferData.lightmap.y, worldPos, worldNormal, gbufferData.materialID == MAT_GRASS,
+            abzaNightLight(), abzaHeldTilt(gbufferData, worldPos), sides
+        );
+        lightColor *= 1.0 - occlusion;
         #ifdef VBGI
-            lightColor += currData.rgb;
+            lightColor += kept.light.rgb;
         #endif
-        lightColor *= abzaCreaseLight(shadeCrease, 1.0);
-
-        float diffuseWeight = pow(1.0 - gbufferData.smoothness, 5.0);
-        vec3 f0 = vec3(0.04);
-        vec3 f82 = vec3(1.0);
-        #ifdef LABPBR_F0
-            f0 = mix(f0, vec3(gbufferData.metalness), step(0.001, gbufferData.metalness));
-            f82 = hardcodedMetal(gbufferData.metalness);
-            gbufferData.metalness = step(229.5 / 255.0, gbufferData.metalness);
-        #endif
-        f0 = mix(f0, gbufferData.albedo.rgb, gbufferData.metalness);
-        #ifndef FULL_REFLECTION
-            diffuseWeight = 1.0 - (1.0 - diffuseWeight) * sqrt(clamp(gbufferData.smoothness - (1.0 - gbufferData.smoothness) * (1.0 - 0.6666 * gbufferData.metalness), 0.0, 1.0));
-        #endif
-        vec3 diffuseAbsorption = (1.0 - gbufferData.metalness) * diffuseAbsorptionWeight(NdotV, gbufferData.smoothness, f0, f82);
-        lightColor *= diffuseAbsorption + diffuseWeight / PI;
-        lightColor *= gbufferData.albedo.rgb;
-        colorData.rgb += lightColor;
+        lightColor *= abzaCreaseLight(crease, 1.0);
+        lightColor *= abzaAmbientWeight(abzaMaterial(gbufferData.smoothness, gbufferData.metalness, gbufferData.albedo.rgb), NdotV);
+        color += lightColor * gbufferData.albedo.rgb;
     }
-    texBuffer3 = vec4(colorData.rgb, 1.0);
-    texBuffer5 = currData;
-    texBuffer10 = crease;
+    texBuffer3 = vec4(color, 1.0);
+    texBuffer5 = kept.light;
+    texBuffer10 = vec4(kept.crease, kept.entityShade, 0.0, 0.0);
 }
 
 /* RENDERTARGETS: 3,5,10 */

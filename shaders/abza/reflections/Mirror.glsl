@@ -1,7 +1,7 @@
 //
 //  ABZA Shader: reflections from Shaders Companion's mirror view, the world mirrored in the largest reflecting surfaces
 //  on screen (water levels and glass walls, up to COMPANION_MIRROR_PLANES of them) at screen resolution, each plane's
-//  view in its own tile of the textures (layout: the mod's API.md, mirror view protocol 3)
+//  view in its own tile of the textures (layout: the mod's API.md)
 //
 
 #include "/abza/reflections/Companion.glsl"
@@ -20,18 +20,6 @@
 
     // The info texture's rows: AbzaMirrorPlane, abzaMirrorPlaneOf
     #include "/abza/reflections/MirrorInfo.glsl"
-
-    // The fade-in of the plane the last abzaMirrorReflection that applied used
-    float abzaMirrorLastFade = 1.0;
-    #ifdef ABZA_FAR_TERRAIN
-        // How far the far terrain in that plane's view reaches (0 when the view holds none)
-        float abzaMirrorLastFarRange = 0.0;
-    #endif
-
-    // How far the plane of this pixel's mirror reflection has faded in, 0 to 1 (after abzaMirrorReflection)
-    float abzaMirrorFadeIn() {
-        return abzaMirrorLastFade;
-    }
 
     // The texture coordinate of a point of a plane's view (coord, 0 to 1 across the view), kept half a texel inside its
     // tile so neither filtering nor rounding reaches the next one
@@ -104,12 +92,13 @@
             return screenColor;
         }
         #ifdef ABZA_MIRROR_LIGHTING
-            // deferred14 lit each plane's view into its own screen-sized tile of colortex14, side by side
-            vec2 litPixel = min(coord * screenSize, screenSize - 1.0);
-            vec3 litColor = texelFetch(colortex14, ivec2(litPixel.x + float(mirror.row) * screenSize.x, litPixel.y), 0).rgb;
+            // deferred14 lit each plane's view into its own tile of colortex14
+            vec2 litSize = abzaMirrorLitSize(mirror);
+            vec2 litPixel = min(coord * litSize, litSize - 1.0);
+            vec3 litColor = texelFetch(colortex14, ivec2(litPixel + vec2(abzaMirrorLitTile(mirror.row)) * screenSize), 0).rgb;
         #else
             vec2 mirrorTexcoord = abzaMirrorTexcoord(mirror, coord);
-            vec3 litColor = abzaCompanionShadeTexel(textureLod(scMirrorAlbedo, mirrorTexcoord, 0.0), textureLod(scMirrorData, mirrorTexcoord, 0.0), surfacePos, rayDir);
+            vec3 litColor = abzaCompanionShadeTexel(textureLod(scMirrorAlbedo, mirrorTexcoord, 0.0), textureLod(scMirrorData, mirrorTexcoord, 0.0), surfacePos, rayDir, false);
         #endif
         return mix(litColor, screenColor, onScreen);
     }
@@ -130,10 +119,13 @@
     // when it is farther from the mirrored camera than the surface in its direction; a crossing within the step's
     // length is refined by halving and is a hit when the refined point lies on the surface. Past the march, far
     // surfaces are read in the ray's direction. Returns 1 on a hit (colour and distance travelled in color), 0 when
-    // nothing is in the ray's way (open sky), -1 when the mirror view doesn't apply (no mirror this frame, a point off
+    // nothing is in the ray's way (open sky), -1 when the mirror view doesn't apply (no mirror this frame, a point on
     // no plane, or a ray that leaves the view; 2 with ABZA_COMPANION_DEBUG_VIEW for a part of the view not drawn).
-    int abzaMirrorReflection(vec3 worldPos, vec3 worldGeoNormal, vec3 worldDir, out vec4 color) {
+    // fadeIn: how far the plane has faded in, 0 to 1; farRange: how far the far terrain in its view reaches, 0 without any
+    int abzaMirrorReflection(vec3 worldPos, vec3 worldGeoNormal, vec3 worldDir, out vec4 color, out float fadeIn, out float farRange) {
         color = vec4(0.0);
+        fadeIn = 1.0;
+        farRange = 0.0;
         AbzaMirrorPlane mirror;
         float height = 0.0;
         bool onPlane = false;
@@ -153,9 +145,9 @@
         if (!onPlane) {
             return -1;
         }
-        abzaMirrorLastFade = mirror.fadeIn;
+        fadeIn = mirror.fadeIn;
         #ifdef ABZA_FAR_TERRAIN
-            abzaMirrorLastFarRange = mirror.farRange;
+            farRange = mirror.farRange;
         #endif
         vec3 origin = mirror.origin;
         mat4 toClip = mirror.toClip;

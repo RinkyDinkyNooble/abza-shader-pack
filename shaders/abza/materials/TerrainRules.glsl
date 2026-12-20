@@ -1,7 +1,7 @@
 //
-//  ABZA Shader: Terrain.frag's rules by a block's id (the material Terrain.vert gives it, its block.properties id), for
-//  surfaces the gbuffers don't draw: Shaders Companion's far terrain (abza/far/FarMerge.glsl) and its cube and mirror
-//  views (abza/reflections/ViewTexel.glsl). Also the face normal of the mod's data texels (cube_data, mirror_data,
+//  ABZA Shader: the rules by a block's id (the material Terrain.vert gives it, its block.properties id): for Terrain.frag,
+//  and for surfaces the gbuffers don't draw, Shaders Companion's far terrain (abza/far/FarMerge.glsl) and its cube and
+//  mirror views (abza/reflections/ViewTexel.glsl). Also the face normal of the mod's data texels (cube_data, mirror_data,
 //  far_data; the mod's API.md). Needs libs/Common.glsl.
 //
 
@@ -18,7 +18,7 @@ vec3 abzaDataNormal(uint bits) {
     return n;
 }
 
-// How much a block glows by its id's hard-coded emission (Terrain.frag's rules with HARDCODED_EMISSIVE), 0 without
+// How much a block glows by its id's hard-coded emission (HARDCODED_EMISSIVE), 0 without
 float abzaHardcodedEmission(vec3 albedo, int material) {
     float emissive = 0.0;
     #ifdef HARDCODED_EMISSIVE
@@ -54,7 +54,7 @@ bool abzaTerrainPlant(int material) {
     return (max(0, material) & 0x4800) == 0x4800 || material == 8198 || material == 8206 || material == 8207;
 }
 
-// Porosity as Terrain.frag sets it without a PBR pack: above 64.5 / 255 sunlight scatters through (plants, leaves)
+// Porosity without a PBR pack: above 64.5 / 255 sunlight scatters through (plants, leaves)
 float abzaTerrainPorosity(int material) {
     int commonPorosity = material == 8198 ? 0x4E00 : max(0, material) & 0x4E00;
     return commonPorosity > 16384 ? ((commonPorosity & 0x0800) != 0 ? 0.5 : 0.75) : 0.0;

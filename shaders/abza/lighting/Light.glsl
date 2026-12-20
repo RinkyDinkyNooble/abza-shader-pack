@@ -33,8 +33,31 @@ float abzaLightCurve(float level, float fade) {
     return light * light;
 }
 
+// The light level (0 to 1) a light source in the player's hand gives blocks from it
+float abzaHeldLevel(float blocks) {
+    return heldBlockLightValue / 15.0 * clamp(1.0 - blocks / 15.0, 0.0, 1.0);
+}
+
+// Block light of this light level (0 to 1) at a point relative to the camera, raised by a light source in the player's
+// hand. heldTilt: how far a normal map turns the surface toward that source (above 0) or away from it; it counts by the
+// share of the light that is the source's. All block light in the world comes from here: on terrain and entities, water,
+// glass and particles, and on what reflections find
+vec3 abzaBlockLight(float level, vec3 worldPos, float heldTilt) {
+    #ifdef IS_IRIS
+        float held = abzaHeldLevel(length(worldPos + relativeEyePosition));
+        heldTilt *= clamp(1.0 - level / max(held, 1e-5), 0.0, 1.0);
+        level = max(level, held);
+        level = clamp(level + heldTilt * (level - level * level), 0.0, 1.0);
+    #endif
+    return abzaLightCurve(level, VANILLA_BLOCK_LIGHT_FADE) * commonLightColor;
+}
+
+vec3 abzaBlockLight(float level, vec3 worldPos) {
+    return abzaBlockLight(level, worldPos, 0.0);
+}
+
 #ifdef CLOUD_TYPE
-    // Deferred12's sky light on terrain before its light-level curve: the sky's colour (skyColor) and a share of the
+    // The sky's light on terrain before its light-level curve: the sky's colour (skyColor) and a share of the
     // direct light (sunShare of sunLight: the world's ABZA_AMBIENT times SHADE_FILL on surfaces, 1 in the air), less in
     // weather; times abzaSkyFillWeather, the rain's dimming of all of it. In programs with settings/CloudSettings.glsl.
     vec3 abzaSkyFill(vec3 skyColor, vec3 sunLight, float sunShare, float weather) {

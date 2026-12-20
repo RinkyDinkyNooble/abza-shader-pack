@@ -1,0 +1,507 @@
+//     _________      __        __     ___       __     __________      ________        ______        __           
+//    /  _____  \    |  |      |  |   |   \     |  |   |   _____  \    |__    __|      /  __  \      |  |          
+//   /  /     \__\   |  |      |  |   |    \    |  |   |  |     \  \      |  |        /  /  \  \     |  |          
+//  |  |             |  |      |  |   |  |  \   |  |   |  |      |  |     |  |       /  /    \  \    |  |          
+//   \  \______      |  |      |  |   |  |\  \  |  |   |  |      |  |     |  |      |  |______|  |   |  |          
+//    \______  \     |  |      |  |   |  | \  \ |  |   |  |      |  |     |  |      |   ______   |   |  |          
+//           \  \    |  |      |  |   |  |  \  \|  |   |  |      |  |     |  |      |  |      |  |   |  |          
+//  ___       |  |   |  |      |  |   |  |   \  |  |   |  |      |  |     |  |      |  |      |  |   |  |          
+//  \  \_____/  /     \  \____/  /    |  |    \    |   |  |_____/  /    __|  |__    |  |      |  |   |  |_________ 
+//   \_________/       \________/     |__|     \___|   |__________/    |________|   |__|      |__|   |____________|
+//
+//  General Public License v3.0. Copyright (C) 2026 GeForceLegend.
+//  https://github.com/GeForceLegend/Sundial-Lite
+//  https://www.gnu.org/licenses/gpl-3.0.en.html
+//
+//  Reflection
+//
+
+#extension GL_ARB_gpu_shader5 : enable
+#extension GL_ARB_shader_storage_buffer_object : enable
+#extension GL_ARB_shading_language_420pack : enable
+#extension GL_ARB_shader_image_load_store : enable
+
+#define ABZA_NAN_NO_WRAP
+#include "/abza/debug/NanDebug.glsl"
+
+// ABZA: a compute pass: where few of a frame's pixels trace, a drawn pass holds the GPU's groups of pixels back behind them
+layout(local_size_x = 8, local_size_y = 8) in;
+const vec2 workGroupsRender = vec2(1.0, 1.0);
+
+// The pixel's middle (gl_FragCoord) and its screen coordinate
+vec4 abzaPixel = vec4(0.0);
+#define CLOUD_PIXEL abzaPixel
+#define ABZA_NO_DERIVATIVES
+vec2 texcoord = vec2(0.0);
+
+#define CLOUD_IN_REFLECTION
+// abza/sky/CompanionClouds.glsl: no texture units left for the mod's clouds here
+#define ABZA_NO_COMPANION_CLOUDS
+
+#include "/abza/sky/VolumetricSettings.glsl"
+#include "/settings/CloudSettings.glsl"
+#include "/settings/GlobalSettings.glsl"
+
+#ifdef SHADOW_AND_SKY
+    vec3 skyColorUp = vec3(0.0);
+#else
+    const vec3 skyColorUp = vec3(0.0);
+#endif
+
+#include "/libs/Uniform.glsl"
+#include "/libs/Common.glsl"
+#include "/libs/Atmosphere.glsl"
+#include "/libs/Cloud.glsl"
+#include "/libs/GbufferData.glsl"
+#include "/abza/reflections/MetalTint.glsl"
+#include "/abza/sky/Sky.glsl"
+#ifdef ABZA_WORLD_FOG
+    // The world's fog in reflections, from the kept map: no texture units
+    #define ABZA_WF_KEPT_MAP
+    #ifdef SHADOW_AND_SKY
+        #include "/libs/Shadow.glsl"
+        #define ABZA_SHADOW_INCLUDED
+    #endif
+#endif
+#include "/abza/sky/AirFog.glsl"
+#include "/abza/liquids/LiquidFog.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
+#include "/abza/reflections/Reflections.glsl"
+#include "/abza/reflections/OffscreenReflections.glsl"
+#include "/abza/reflections/ScreenTrace.glsl"
+#include "/abza/reflections/ReflectedSky.glsl"
+#include "/abza/reflections/ReflectionRate.glsl"
+#include "/abza/reflections/ReflectionRays.glsl"
+#include "/abza/reflections/ReflectedSkyLight.glsl"
+#include "/abza/reflections/ReflectionAccumulation.glsl"
+#include "/abza/reflections/HandReflections.glsl"
+
+#ifdef THE_END
+    #include "/libs/Galaxy.glsl"
+#endif
+#include "/abza/reflections/ReflectedFog.glsl"
+
+#ifdef REFLECTION
+
+vec3 reflectionWeight(vec3 viewDir, vec3 lightDir, vec3 f0, vec3 f82) {
+    float LdotH2 = clamp(dot(-viewDir, lightDir) * 0.5 + 0.5, 0.0, 1.0);
+    if (f0.x < 0.0) {
+        f0 = vec3(0.02);
+        LdotH2 = clamp(1.777777 * LdotH2 - 0.777777, 0.0, 1.0);
+    }
+    vec3 F = F_AdobeF82(f0, f82, sqrt(LdotH2));
+    return F;
+}
+
+// https://www.shadertoy.com/view/MX3XDf MIT Licence
+// Did some trick to prevent NaN when normal is vec3(0.0, 0.0, -1.0)
+vec3 IsotropicGGX(vec2 u, vec3 wi, float alpha, vec3 n, float NdotV, out float pdfRatio)
+{
+    //preliminary variables
+    float a2 = alpha * alpha;
+    float z2 = NdotV * NdotV;
+    // warp to the hemisphere configuration
+    vec3 wiStd = mix(wi, NdotV * n, vec3(1.0 + alpha));
+    float t = inversesqrt((1.0 - z2) * a2 + z2);
+    wiStd *= t;
+    NdotV *= t;
+    //compute lower bound for scaling
+    float s = 1. + sqrt(max(1.0 - z2, 0.0));
+    float s2 = s * s;
+    float k = (s2 - a2 * s2) / (s2 + a2 * z2);
+    //calculate ratio of bounded and unbounded vndf
+    pdfRatio = (k * NdotV + 1.0) / (NdotV + 1.0);
+    //construct spherical cap
+    vec3 cStd;
+    float b = k * dot(wiStd, n); //z axis
+    float inversed = signI(n.z);
+    cStd.z = (1.0 - u.y - u.y * b) * inversed;
+    const float tau = 6.2831853; // 2 * pi
+    float phi = tau * u.x;
+    cStd.x = cos(phi);
+    cStd.y = sin(phi);
+    cStd.xy *= sqrt(clamp(1. - cStd.z * cStd.z, 0.0, 1.0));
+    //reflect sample to align with normal
+    vec3 wr = vec3(n.xy, n.z + inversed);
+    vec3 c = (dot(wr, cStd) / abs(wr.z)) * wr - cStd;
+    // compute halfway direction as standard normal
+    vec3 wmStd = c + wiStd;
+    vec3 wmStd_z = n * dot(n, wmStd);
+    vec3 wmStd_xy = wmStd_z - wmStd;
+    // warp back to the ellipsoid configuration
+    return normalize(wmStd_z + alpha * wmStd_xy);
+}
+
+vec3 directionDistribution(vec2 noise, vec3 normal, vec3 viewDir, float roughness, float NdotV, out float pdfRatio) {
+    vec3 direction;
+    #ifdef FULL_REFLECTION
+        vec3 distributedNormal = IsotropicGGX(noise, -viewDir, roughness, normal, NdotV, pdfRatio);
+        direction = reflect(viewDir, distributedNormal);
+    #else
+        vec3 rayDir = reflect(viewDir, normal);
+        float distributionAngle = 2 * PI * noise.x;
+        vec3 distributionDir1 = cross(rayDir, viewDir);
+        // A surface facing the camera head-on reflects straight back: any direction across the ray will do
+        distributionDir1 = normalize(dot(distributionDir1, distributionDir1) > 0.0 ? distributionDir1 : cross(rayDir, abs(rayDir.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+        vec3 distributionDir2 = sin(distributionAngle) * cross(rayDir, distributionDir1);
+        vec3 distributionDir = cos(distributionAngle) * distributionDir1 + distributionDir2 * NdotV;
+        float distributionStrength = noise.y * roughness;
+        direction = normalize(distributionDir * distributionStrength + rayDir);
+        pdfRatio = 1.0;
+    #endif
+    return direction;
+}
+
+// The share of an opaque surface's reflection that is soft light (abzaSoftLight), no ray: with "Rough reflections" at Soft light
+// only all of it on rough blocks, less on somewhat smoother ones
+float abzaSoftLightShare(GbufferData gbufferData) {
+    #ifdef ABZA_TEST_HAND_SOFT
+        // Test only (tools/gltest/HandTest.java): the hand takes soft light alone, no ray
+        if (gbufferData.materialID == MAT_HAND) {
+            return 1.0;
+        }
+    #endif
+    #if ROUGH_REFLECTION_SOURCE == 0
+        return gbufferData.materialID == MAT_HAND ? 0.0 : 1.0 - smoothstep(ABZA_ROUGH_SMOOTHNESS, ABZA_ROUGH_SMOOTHNESS + 0.1, gbufferData.smoothness);
+    #else
+        return 0.0;
+    #endif
+}
+
+// The direction (0 to 1 twice) a pixel's ray takes within its surface's lobe: a random one, on the hand from the even set its
+// averages need (abza/reflections/ReflectionRays.glsl)
+vec2 abzaLobeNoise(bool isHand) {
+    NoiseGenerator noiseGenerator = initNoiseGenerator(uvec2(abzaPixel.xy), uint(frameCounter));
+    vec2 noise = nextVec2(noiseGenerator);
+    return isHand ? abzaReflectionNoise(ivec2(abzaPixel.xy)) : noise;
+}
+
+// A direction turned off the surface where it points into it
+vec3 abzaOffSurface(vec3 rayDir, vec3 geoNormal) {
+    return rayDir + geoNormal * 2.0 * clamp(-dot(rayDir, geoNormal), 0.0, 1.0);
+}
+
+// The soft light on a surface (abzaSoftLightShare): the light around the mirrored direction, weighted as a ray there
+vec3 abzaSoftLight(GbufferData gbufferData, vec3 viewPos, vec3 viewDir, vec3 f0, vec3 f82) {
+    vec3 softDir = abzaOffSurface(reflect(viewDir, gbufferData.normal), gbufferData.geoNormal);
+    return reflectionWeight(viewDir, softDir, f0, f82) *
+        abzaViewSurroundings(mat3(gbufferModelViewInverse) * softDir, viewToWorldPos(viewPos), gbufferData.lightmap.x, gbufferData.lightmap.y, abzaNightLight());
+}
+
+// A surface's reflection ray within its lobe, in view space, and its weight against the mirrored one's
+vec3 abzaLobeRay(GbufferData gbufferData, vec3 viewDir, vec2 noise, out float pdfRatio) {
+    float roughness = pow2(1.0 - gbufferData.smoothness);
+    #ifdef ABZA_TEST_HAND_LOBE
+        // Test only (tools/gltest/HandTest.java): the hand's lobe at this share of its width
+        if (gbufferData.materialID == MAT_HAND) {
+            roughness *= ABZA_TEST_HAND_LOBE;
+        }
+    #endif
+    float NdotV = clamp(dot(-viewDir, gbufferData.normal), 0.0, 1.0);
+    vec3 rayDir = directionDistribution(noise, gbufferData.normal, viewDir, roughness, NdotV, pdfRatio);
+    return abzaOffSurface(rayDir, gbufferData.geoNormal);
+}
+
+#ifdef ABZA_TEST_HAND_PATHS
+    // Test only (tools/gltest/HandTest.java): what the last ray followed ended on, on screen: red the world, green the hand itself,
+    // blue nothing
+    vec3 abzaTestPath = vec3(0.0);
+#endif
+
+// Whether a surface's rays are averaged over frames before they show (abza/reflections/ReflectionAccumulation.glsl,
+// abza/reflections/HandReflections.glsl): not those of water, glass and mirroring blocks
+bool abzaRaysKept(GbufferData gbufferData, bool translucent) {
+    return !translucent && (gbufferData.smoothness < ABZA_RA_SMOOTH_LIMIT || gbufferData.materialID == MAT_HAND);
+}
+
+// The noise (0 to 1) that shifts a ray's steps on screen and through fog. It changes each frame where the rays are averaged
+// over frames (kept) or the anti-aliasing blends many frames (TAA style Smooth); elsewhere a change from frame to frame would
+// show as flicker, so each pixel keeps its own
+vec4 abzaStepNoise(bool kept) {
+    #if defined TAA && TAA_STYLE == 0
+        return vec4(blueNoiseTemporal(texcoord), bayer64Temporal(abzaPixel.xy));
+    #else
+        if (kept) {
+            return vec4(blueNoiseTemporal(texcoord), bayer64Temporal(abzaPixel.xy));
+        }
+        return vec4(textureLod(noisetex, abzaPixel.xy / 64.0, 0.0).rgb, bayer64(abzaPixel.xy));
+    #endif
+}
+
+// Follows a ray (viewPos and rayDir, in view space) from a surface: the mod's mirror view where it may answer (useMirror), what
+// is on screen, what is known off screen, else the sky. farSurface: the surface is the far terrain's (Voxy's); noise: abzaStepNoise
+AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, bool useMirror, bool farSurface, vec3 noise) {
+    bool isHand = gbufferData.materialID == MAT_HAND;
+    #ifdef ABZA_TEST_HAND_STEP
+        // Test only (tools/gltest/HandTest.java): the hand's rays start their steps at the same place every frame
+        if (isHand) {
+            noise = vec3(0.5);
+        }
+    #endif
+
+    AbzaScreenRay ray = abzaScreenRay(viewPos, rayDir, isHand, noise.x);
+
+    AbzaMirrorAnswer mirror = AbzaMirrorAnswer(-1, 0.0, vec4(0.0));
+    if (useMirror && !isHand) {
+        mirror = abzaMirrorFirst(viewPos, gbufferData.geoNormal, rayDir, noise.z);
+    }
+    // Held items trace the cube and the lattice only: screen-space steps from the hand found the item itself
+    int steps = mirror.result < 0 && !(ABZA_HELD_OFFSCREEN && isHand) ? ray.steps : 0;
+    #if defined COMPANION_REFLECTIONS_ONLY && defined ABZA_COMPANION
+        // Every reflection from the mod's views while its cube is there. Rays from far surfaces start outside the cube and the
+        // lattice, so they keep their steps
+        if (abzaCompanionLinked() && !isHand && !farSurface) {
+            steps = 0;
+        }
+    #endif
+    abzaTraceScreen(ray, steps);
+    #ifdef ABZA_COMPANION
+        // The screen's light holds no glass and no water yet: where a ray from either meets what the screen shows through some, the
+        // cube answers, which holds them
+        if (useMirror && !isHand && !ray.missed && abzaCompanionLinked()) {
+            ray.missed = textureLod(depthtex0, ray.at.st, 0.0).x < textureLod(depthtex1, ray.at.st, 0.0).x;
+        }
+    #endif
+    #ifdef ABZA_TEST_HAND_PATHS
+        abzaTestPath = ray.missed ? vec3(0.0, 0.0, 1.0) : uintBitsToFloat(textureLod(colortex6, ray.at.st, 0.0).x) > 1.0 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    #endif
+    #ifdef SCREEN_SPACE_REFLECTION_EDGE_FADE
+        vec2 screenEdgeDistance = min(ray.at.st, 1.0 - ray.at.st);
+        ray.missed = ray.missed || (min(screenEdgeDistance.x, screenEdgeDistance.y) * 6.0 < noise.x);
+    #endif
+
+    AbzaOffscreenAnswer offscreen = abzaNoAnswer();
+    if (mirror.result >= 0) {
+        offscreen.hit = mirror.result == 1;
+        offscreen.sky = mirror.result == 0 ? 1.0 : -1.0;
+        offscreen.light = mirror.light;
+    } else if (ray.missed && (!isHand || ABZA_HELD_OFFSCREEN)) {
+        offscreen = abzaOffscreenReflection(viewPos, gbufferData.geoNormal, rayDir, useMirror || isHand ? 1.0 : gbufferData.smoothness, gbufferData.lightmap, farSurface, isHand, useMirror && !isHand);
+    }
+
+    AbzaReflected seen = AbzaReflected(vec3(0.0), ABZA_SKY_BLOCKS, false, gbufferData.lightmap.y, vec3(0.0));
+    if (!ray.missed) {
+        seen.blocks = distance(viewPos, abzaScreenRayPos(ray));
+        seen.light = texelFetch(colortex3, ivec2(ray.at.xy * screenSize), 0).rgb;
+    } else if (offscreen.hit) {
+        seen.blocks = offscreen.light.w;
+        seen.light = offscreen.light.rgb;
+    } else {
+        vec3 worldPos = viewToWorldPos(viewPos);
+        vec3 worldDir = mat3(gbufferModelViewInverse) * rayDir;
+        seen.light = abzaReflectedSky(worldPos, worldDir, abzaSunDiscShare(gbufferData.smoothness));
+        #if defined SHADOW_AND_SKY && defined LIGHT_LEAKING_FIX
+            seen.skyLight = abzaSkyLightToward(worldDir, seen.skyLight);
+            seen.indoor = abzaIndoorFill(gbufferData.lightmap.x, worldPos);
+            if (offscreen.sky >= 0.0) {
+                seen.skyLight = offscreen.sky;
+                seen.indoor = offscreen.rest;
+            }
+            seen.light *= seen.skyLight;
+            seen.indoor *= 1.0 - seen.skyLight;
+        #endif
+    }
+    seen.toSky = ray.missed && !offscreen.hit;
+    if (offscreen.pane.w > 0.0) {
+        // Seen through a pane of glass: its light over what it lets through
+        seen.light = (seen.light + seen.indoor) * offscreen.through + offscreen.pane.rgb;
+        seen.indoor = vec3(0.0);
+        seen.blocks = offscreen.pane.w;
+        seen.toSky = false;
+    }
+
+    if (mirror.share > 0.0) {
+        seen.light = mix(seen.light, mirror.light.rgb, mirror.share);
+        seen.indoor *= 1.0 - mirror.share;
+        if (mirror.share > 0.5) {
+            seen.blocks = mirror.light.w;
+            seen.toSky = false;
+        }
+    }
+    return seen;
+}
+
+// The reflection of a surface by one ray (w: the reflection depth). useMirror: whether Shaders Companion's mirror view may
+// answer. Called once in the program: a second call would cost nearly the whole pass again
+vec4 abzaReflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, float strength, bool useMirror) {
+    vec3 viewPos;
+    #ifdef LOD
+        if (depth > 1.0) {
+            viewPos = screenToViewPosLod(texcoord, depth - 1.0);
+        } else
+    #endif
+    {
+        viewPos = screenToViewPos(texcoord, depth);
+    }
+    vec3 viewDir = normalize(viewPos);
+    viewPos += gbufferData.geoNormal * 3e-3;
+    bool isHand = gbufferData.materialID == MAT_HAND;
+
+    float softShare = useMirror ? 0.0 : abzaSoftLightShare(gbufferData);
+    vec3 softLight = vec3(0.0);
+    if (softShare > 0.0) {
+        softLight = abzaSoftLight(gbufferData, viewPos, viewDir, f0, f82);
+        if (softShare >= 1.0) {
+            return vec4(softLight, 0.0);
+        }
+    }
+
+    vec2 noise = abzaLobeNoise(isHand);
+    float pdfRatio;
+    vec3 rayDir = abzaLobeRay(gbufferData, viewDir, noise, pdfRatio);
+    vec3 brdfWeight = reflectionWeight(viewDir, rayDir, f0, f82) * pdfRatio;
+
+    vec4 reflectionColor = vec4(0.0);
+    vec3 totalWeight = brdfWeight * strength;
+    if (dot(totalWeight, totalWeight) > 1e-6) {
+        vec4 stepNoise = abzaStepNoise(abzaRaysKept(gbufferData, useMirror));
+        AbzaReflected seen = abzaFollowRay(gbufferData, viewPos, rayDir, useMirror, depth > 1.0, stepNoise.xyz);
+        vec3 light = abzaReflectedFog(seen, viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * rayDir, gbufferData.smoothness, stepNoise.w) + seen.indoor;
+        #ifdef ABZA_TEST_WHITE
+            // ABZA, test only (tools/gltest): nothing but what the ray meets, which abzaLatticeLit makes 1
+            light = seen.toSky ? vec3(0.0) : seen.light;
+        #endif
+        reflectionColor.rgb = mix(max(vec3(0.0), light * brdfWeight), softLight, softShare);
+        reflectionColor.w = min(2.0, seen.blocks * step(gbufferData.smoothness, 0.9975) / far);
+        #ifdef ABZA_TEST_HAND_PATHS
+            if (isHand) {
+                reflectionColor.rgb = abzaTestPath * abzaMetalTint(gbufferData);
+            }
+        #endif
+    }
+    return reflectionColor;
+}
+
+// A surface's reflectivity at right angles and near grazing ones, before a metal's colour; its metalness from here on is 0 or 1
+void abzaReflectivity(inout GbufferData gbufferData, out vec3 f0, out vec3 f82) {
+    f0 = vec3(0.04);
+    f82 = vec3(1.0);
+    #ifdef LABPBR_F0
+        f0 = mix(f0, vec3(gbufferData.metalness), vec3(clamp(gbufferData.metalness * 1e+10, 0.0, 1.0)));
+        f82 = hardcodedMetal(gbufferData.metalness);
+        gbufferData.metalness = step(229.5 / 255.0, gbufferData.metalness);
+    #endif
+}
+
+#endif
+
+void main() {
+    ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(texel, ivec2(screenSize * screenEdge)))) {
+        return;
+    }
+    abzaPixel = vec4(vec2(texel) + 0.5, 0.0, 1.0);
+    texcoord = abzaPixel.xy * texelSize;
+    #if defined SHADOW_AND_SKY && ABZA_AIR == 1 && defined REFLECTION
+        skyColorUp = abzaReflectedSkyLight.rgb;
+    #endif
+    float frontDepth = textureLod(depthtex0, texcoord, 0.0).r;
+    float solidDepth = textureLod(depthtex1, texcoord, 0.0).r;
+    #ifdef LOD
+        frontDepth += float(frontDepth == 1.0) * getLodDepthWater(texcoord);
+        solidDepth += float(solidDepth == 1.0) * getLodDepthSolid(texcoord);
+    #endif
+    vec4 reflectionColor = vec4(0.0);
+
+    #if defined REFLECTION && defined ABZA_TEST_VIEW_LIGHT
+        // Test only (tools/gltest/HandTest.java): in place of the reflection, the light of what the pixel shows, as rays find it off
+        // screen, and the ambient light on the hand: the picture on screen for the hand's rays to look in
+        {
+            GbufferData shownData = getGbufferData(texel, texcoord);
+            vec3 shownDir = normalize(screenToViewPos(texcoord, 0.5));
+            vec3 shownWorldDir = mat3(gbufferModelViewInverse) * shownDir;
+            vec3 shown;
+            if (shownData.materialID == MAT_HAND && frontDepth < 1.0) {
+                vec3 shownNormal = mat3(gbufferModelViewInverse) * shownData.normal;
+                shown = shownData.albedo.rgb * abzaAmbientLight(shownData.lightmap.x, shownData.lightmap.y, vec3(0.0), shownNormal, false, abzaNightLight()) *
+                    abzaAmbientWeight(abzaMaterial(shownData.smoothness, shownData.metalness, shownData.albedo.rgb), clamp(dot(-shownDir, shownData.normal), 0.0, 1.0));
+            } else {
+                shownData.materialID = float(MAT_DEFAULT);
+                shownData.smoothness = 1.0;
+                shownData.normal = shownDir;
+                shownData.geoNormal = shownDir;
+                AbzaReflected seen = abzaFollowRay(shownData, vec3(0.0), shownDir, false, false, blueNoiseTemporal(texcoord));
+                shown = abzaReflectedFog(seen, vec3(0.0), shownWorldDir, 1.0, 0.5) + seen.indoor;
+            }
+            imageStore(abzaRA, abzaRAWritten(texel), vec4(shown, 1.0));
+            return;
+        }
+    #endif
+
+    #ifdef REFLECTION
+        if (frontDepth - float(frontDepth > 1.0) < 1.0) {
+            GbufferData gbufferData = getGbufferData(texel, texcoord);
+            bool isHand = gbufferData.materialID == MAT_HAND;
+            // The surface the ray starts from
+            float depth = frontDepth;
+            if (isHand) {
+                depth = depth / MC_HAND_DEPTH - 0.5 / MC_HAND_DEPTH + 0.5;
+            }
+
+            vec3 f0;
+            vec3 f82;
+            abzaReflectivity(gbufferData, f0, f82);
+            float strength = 1.0;
+            bool translucent = depth < solidDepth;
+            if (translucent) {
+                // Negative F0 marks ray shoot from water to air
+                if (gbufferData.materialID == MAT_WATER) {
+                    f0 = vec3(0.02 - 0.04 * float(isEyeInWater == 1));
+                }
+                strength = clamp(gbufferData.smoothness * 100.0, 0.0, 1.0);
+            } else {
+                strength = 1.0 - abzaRoughShare(AbzaMaterial(gbufferData.smoothness, gbufferData.metalness, f0, f82));
+                if (!abzaKeptTexel(texel, ABZA_KEPT_HAND_TEXELS)) {
+                    depth = abzaUnmarkedDepth(texelFetch(colortex6, texel, 0).x);
+                    if (depth < 0.0) {
+                        depth = 1.0 - depth;
+                    }
+                }
+            }
+            #ifdef ABZA_FAR_TERRAIN
+                // Far surfaces the fog hides (heavy rain) reflect nothing
+                bool farFogged = frontDepth > 1.0 && frontDepth < 2.0 && abzaFarFogHides(screenToViewPosLod(texcoord, frontDepth - 1.0));
+                strength *= float(!farFogged);
+            #endif
+
+            bool traces = strength > 1e-5;
+            #if ROUGH_REFLECTION_RATE > 1
+                // Rough and faint reflections: only some tiles trace them each frame, in turn (abza/reflections/ReflectionRate.glsl)
+                if (traces && !translucent && !isHand && abzaSoftLightShare(gbufferData) < 1.0) {
+                    float NdotV = clamp(dot(-normalize(screenToViewPos(texcoord, solidDepth)), gbufferData.normal), 0.0, 1.0);
+                    vec3 sharedF0 = mix(f0, gbufferData.albedo.rgb, gbufferData.metalness);
+                    if (abzaReflectionLeftToTracer(texel, gbufferData, abzaReflectionShareable(gbufferData.smoothness, strength, sharedF0, f82, NdotV))) {
+                        traces = false;
+                        reflectionColor.w = ABZA_REFLECTION_SHARED;
+                    }
+                }
+            #endif
+            if (traces) {
+                f0 = signI(f0) * mix(abs(f0), gbufferData.albedo.rgb, gbufferData.metalness);
+                // Shaders Companion picks mirror planes and draws their views from water and translucent blocks only. An
+                // opaque surface lying in a chosen plane (a metal ceiling around glass panels, with material classes or a
+                // PBR resource pack) would take the mirror view where the mod drew it, the cube elsewhere, and all of it
+                // would switch whenever the plane is chosen again: it keeps screen-space and cube reflections instead
+                reflectionColor = abzaReflection(gbufferData, depth, f0, f82, strength, translucent);
+                // Composite5 puts the tint back per pixel, after the filter
+                reflectionColor.rgb /= abzaMetalTint(gbufferData);
+                #ifdef ABZA_TEST_HAND_ALONE
+                    // Test only (tools/gltest/HandTest.java): no light in the rays of anything but the hand
+                    if (!isHand) {
+                        reflectionColor.rgb = vec3(0.0);
+                    }
+                #endif
+                if (isHand && !translucent) {
+                    reflectionColor.w = abzaHandMark(reflectionColor.w);
+                }
+            }
+        }
+        imageStore(abzaRA, abzaRARays(texel), reflectionColor);
+    #endif
+
+    #ifdef NAN_DEBUG_VIEW
+        if (abzaNanBad(reflectionColor)) {
+            abzaNanMark(texel, 1, 11);
+        }
+    #endif
+}

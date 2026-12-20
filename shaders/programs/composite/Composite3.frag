@@ -26,6 +26,8 @@ in vec2 texcoord;
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
+#define ABZA_HAND_WIDE
+#include "/abza/reflections/HandReflections.glsl"
 
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy);
@@ -59,7 +61,9 @@ void main() {
             #if REFLECTION_FILTER > 0 && !defined COMPANION_DEBUG_VIEW
                 float originReflectionDepth = originData.w;
                 float originSmoothness = smoothness;
-                if (originSmoothness < 0.9975 && originReflectionDepth > 1e-5) {
+                if (originReflectionDepth < 0.0) {
+                    originData.rgb = abzaHandWide(texel, originData);
+                } else if (originSmoothness < 0.9975 && originReflectionDepth > 1e-5) {
                     vec3 originNormal = decodeNormal(originGbufferData.xy);
                     float roughness = pow2(1.0 - originSmoothness);
                     float roughnessInv = 100.0 / max(roughness, 1e-5);
@@ -86,7 +90,8 @@ void main() {
                                     100.0 * log2(1.0 - abs(roughness - pow2(1.0 - sampleSmoothness))) -
                                     1.44269502 * abs(originReflectionDepth - sampleReflectionDepth) / (max(originReflectionDepth, sampleReflectionDepth) + 0.2) * originSmoothness
                                 ) *
-                                step(0.0025, sampleSmoothness);
+                                // ABZA: not the hand's (below 0)
+                                step(0.0025, sampleSmoothness) * step(0.0, sampleReflectionDepth);
                             weight = clamp(weight, 0.0, 1.0);
                             if (abs(i) != -abs(j) && all(lessThan(floatBitsToUint(sampleTexelCoord * texelSize), floatBitsToUint(screenEdge)))) {
                                 accumulation += sampleData.rgb * weight;
@@ -102,7 +107,12 @@ void main() {
         }
     #endif
 
-    texBuffer4 = vec4(reflectionColor, texelFetch(colortex0, texel, 0).w);
+    // ABZA: the weather's value, through Composite1
+    #ifdef REFLECTION
+        texBuffer4 = vec4(reflectionColor, texelFetch(colortex0, texel, 0).w);
+    #else
+        texBuffer4 = vec4(reflectionColor, texelFetch(colortex4, texel, 0).w);
+    #endif
 }
 
 /* DRAWBUFFERS:4 */

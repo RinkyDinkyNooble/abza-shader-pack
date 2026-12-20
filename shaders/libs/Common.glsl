@@ -100,6 +100,13 @@ float smooth3DNoise(vec3 position) {
     return mix(noise.x, noise.y, part.z);
 }
 
+// Weight of one of the four texels around a place in bilinear filtering: blend, how far the place lies from the lowest one to
+// the others (0 to 1), offset, which of them (0 or 1 each way)
+float abzaCornerWeight(vec2 blend, ivec2 offset) {
+    vec2 weight = mix(1.0 - blend, blend, vec2(offset));
+    return weight.x * weight.y;
+}
+
 float luminanceLiner(vec3 color) {
     return dot(color.rgb, vec3(0.2125, 0.7154, 0.0721));
 }
@@ -195,7 +202,7 @@ vec3 sunlightSpecular(vec3 viewDir, vec3 lightDir, vec3 normal, float smoothness
     return D * V * F;
 }
 
-float groundWetStrength(vec3 position, float normalDir, float porosity, float outdoor) {
+float groundWetStrength(vec3 position, float normalDir, float porosity, float outdoor, float rain) {
     position *= 0.004;
     position.y *= 0.2;
     float noise = smooth3DNoise(position);
@@ -208,7 +215,7 @@ float groundWetStrength(vec3 position, float normalDir, float porosity, float ou
         weights += weight;
     }
     noise /= weights;
-    noise = noise * (rainyStrength * 1.0 + porosity * 0.1) + (rainyStrength * 0.4 - porosity * 0.1);
+    noise = noise * (rain * 1.0 + porosity * 0.1) + (rain * 0.4 - porosity * 0.1);
 
     return clamp(normalDir * 10.0 - 0.1, 0.0, 1.0) * outdoor * clamp(noise, 0.0, 1.0);
 }

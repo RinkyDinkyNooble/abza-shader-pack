@@ -30,20 +30,20 @@ in vec2 texcoord;
     #define VIGNETTE_STRENGTH 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0]
 // Tonemap
     #define TONEMAPPING uchimura // [uchimura ACES AgX GT7]
-    #define GAMMA 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0]
+    #define GAMMA 1.0 // [0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0]
     #define SATURATION 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0]
     #define COLOR_TEMPERATURE 6500.0 // [1000.0 1200.0 1400.0 1600.0 1800.0 2000.0 2200.0 2400.0 2600.0 2800.0 3000.0 3200.0 3400.0 3600.0 3800.0 4000.0 4250.0 4500.0 4750.0 5000.0 5250.0 5500.0 5750.0 6000.0 6250.0 6500.0 6750.0 7000.0 7250.0 7500.0 7750.0 8000.0 8500.0 9000.0 9500.0 10000.0 10500.0 11000.0 11500.0 12000.0 13000.0 14000.0 15000.0 16000.0 18000.0 20000.0 22000.0 24000.0 28000.0 32000.0 36000.0 40000.0]
     // Uchimura settings
-        #define CONTRAST 1.0 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0]
+        #define CONTRAST 1.0 // [0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0]
         #define MINIMUM_BRIGHTNESS 0.00 // [0.00 0.01 0.02 0.03 0.04 0.05 0.06 0.07 0.08 0.09 0.10]
         #define BLACK_TIGHTNESS 1.0 // [0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0]
     // AgX settings
         #define AGX_LOOK 0 // [0 1 2]
-        #define AGX_EV_MIN -7.5 // [-15.0 -14.5 -14.0 -13.5 -13.0 -12.5 -12.0 -11.5 -11.0 -10.5 -10.0 -9.5 -9.0 -8.5 -8.0 -7.5 -7.0 -6.5 -6.0 -5.5 -5.0 -4.5 -4.0 -3.5 -3.0 -2.5 -2.0 -1.5 -1.0 -0.5 0.0 0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10]
-        #define AGX_EV_MAX 6.0 // [-15.0 -14.5 -14.0 -13.5 -13.0 -12.5 -12.0 -11.5 -11.0 -10.5 -10.0 -9.5 -9.0 -8.5 -8.0 -7.5 -7.0 -6.5 -6.0 -5.5 -5.0 -4.5 -4.0 -3.5 -3.0 -2.5 -2.0 -1.5 -1.0 -0.5 0.0 0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10]
+        #define AGX_EV_MIN -7.5 // [-15.0 -14.5 -14.0 -13.5 -13.0 -12.5 -12.0 -11.5 -11.0 -10.5 -10.0 -9.5 -9.0 -8.5 -8.0 -7.5 -7.0 -6.5 -6.0 -5.5 -5.0 -4.5 -4.0 -3.5 -3.0 -2.5 -2.0 -1.5 -1.0 -0.5]
+        #define AGX_EV_MAX 6.0 // [0.5 1.0 1.5 2.0 2.5 3.0 3.5 4.0 4.5 5.0 5.5 6.0 6.5 7.0 7.5 8.0 8.5 9.0 9.5 10]
     // GT7 settings
-        #define GT7_MID_POINT 0.55 // [0.0 0.01 0.02 0.03 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
-        #define GT7_LINEAR_SECTION 0.45 // [0.0 0.01 0.02 0.03 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
+        #define GT7_MID_POINT 0.55 // [0.01 0.02 0.03 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
+        #define GT7_LINEAR_SECTION 0.45 // [0.0 0.01 0.02 0.03 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95]
         #define GT7_TOE_STRENGTH 1.28 // [1.0 1.04 1.08 1.12 1.16 1.2 1.24 1.28 1.32 1.36 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0]
         #define GT7_FADE_START 0.95 // [0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0]
         #define GT7_FADE_END 1.5 // [0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0]
@@ -56,8 +56,10 @@ in vec2 texcoord;
     #define CHROMATIC_DISPERSION_G 0.0 // [0.0 0.001 0.002 0.003 0.004 0.005 0.006 0.008 0.01 0.012 0.016 0.02 0.024 0.028 0.032 0.036 0.04 0.045 0.05 0.055 0.06 0.07 0.08 0.09 0.1 0.11 0.12 0.15 0.2 0.25 0.3]
     #define CHROMATIC_DISPERSION_B 0.0 // [0.0 0.001 0.002 0.003 0.004 0.005 0.006 0.008 0.01 0.012 0.016 0.02 0.024 0.028 0.032 0.036 0.04 0.045 0.05 0.055 0.06 0.07 0.08 0.09 0.1 0.11 0.12 0.15 0.2 0.25 0.3]
 
+#include "/abza/sky/VolumetricSettings.glsl"
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
 
@@ -114,10 +116,10 @@ vec3 colorTemperature() {
         color = vec3(
             1.0,
             pow(clamp(0.39008157876901960784 * log(temperature) - 0.63184144378862745098, 0.0, 1.0), 2.2),
-            pow(clamp(0.54320678911019607843 * log(temperature - 10.0) - 1.19625408914, 0.0, 1.0), 2.2)
+            pow(clamp(0.54320678911019607843 * log(max(temperature - 10.0, 1.0)) - 1.19625408914, 0.0, 1.0), 2.2)
         );
     } else {
-        const float t = temperature - 60.0;
+        const float t = max(temperature - 60.0, 1.0);
         color = vec3(
             pow(clamp(1.29293618606274509804 * pow(t, -0.1332047592), 0.0, 1.0), 2.2),
             pow(clamp(1.12989086089529411765 * pow(t, -0.0755148492), 0.0, 1.0), 2.2),
@@ -133,8 +135,8 @@ vec3 vignette(vec2 coord, vec3 color) {
 }
 
 vec3 averageExposure(vec3 color) {
-    float quickBrightness = max(texelFetch(colortex7, ivec2(0, 0), 0).w, ABZA_EXPOSURE_FLOOR) + 1e-5;
-    float slowBrightness = max(texelFetch(colortex7, ivec2(1, 0), 0).w, ABZA_EXPOSURE_FLOOR) + 1e-5;
+    float quickBrightness = max(texelFetch(colortex7, ABZA_KEPT_QUICK_BRIGHTNESS, 0).w, ABZA_EXPOSURE_FLOOR) + 1e-5;
+    float slowBrightness = max(texelFetch(colortex7, ABZA_KEPT_SLOW_BRIGHTNESS, 0).w, ABZA_EXPOSURE_FLOOR) + 1e-5;
     float quickStrength = min(AVERAGE_EXPOSURE_QUICK, AVERAGE_EXPOSURE_STRENGTH);
     return color * pow(slowBrightness, -AVERAGE_EXPOSURE_STRENGTH) * pow(quickBrightness / slowBrightness, -quickStrength) * 0.2 * abzaExposureScale();
 }
@@ -217,8 +219,8 @@ vec3 AgX(vec3 val) {
         sat = 1.4;
     #endif
 
-    // ASC CDL
-    val = pow(val * slope + offset, power);
+    // ASC CDL; the fitted curve starts a little below zero
+    val = pow(max(val * slope + offset, vec3(0.0)), power);
     val = luma + sat * (val - luma);
 
     const mat3 agx_mat_inv = mat3(
@@ -229,7 +231,7 @@ vec3 AgX(vec3 val) {
 
     // Undo input transform
     val = agx_mat_inv * val;
-    val = pow(val, vec3(1.0 / GAMMA));
+    val = pow(max(val, vec3(0.0)), vec3(1.0 / GAMMA));
 
     return val;
 }
@@ -247,7 +249,7 @@ vec3 ACES(vec3 color) {
     color = RRTAndODTFit(color);
     color *= mat3(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602);
 
-    color = pow(color, vec3(1.0 / (2.2 * GAMMA)));
+    color = pow(max(color, vec3(0.0)), vec3(1.0 / (2.2 * GAMMA)));
     return color;
 }
 
@@ -402,7 +404,7 @@ vec3 GT7(vec3 color) {
 
     vec3 skewedUcs = rgbToUcs(skewedRgb);
 
-    float chromaScale = 1.0 - smoothstep(GT7_FADE_START, GT7_FADE_END, ucs.x / framebufferLuminanceTargetUcs);
+    float chromaScale = 1.0 - smoothstep(GT7_FADE_START, max(GT7_FADE_END, GT7_FADE_START + 0.05), ucs.x / framebufferLuminanceTargetUcs);
     vec3 scaledUcs = vec3(
         skewedUcs.x,            // Luminance from skewed color
         ucs.y * chromaScale,    // Scaled chroma components
@@ -416,7 +418,7 @@ vec3 GT7(vec3 color) {
     color = clamp(blended, 0.0, 1.0);
 
     color = Rec2020_2_sRGB * color;
-    color = pow(color, vec3(1.0 / (2.2 * GAMMA)));
+    color = pow(max(color, vec3(0.0)), vec3(1.0 / (2.2 * GAMMA)));
     return color;
 }
 
@@ -457,9 +459,20 @@ void main() {
         screenDepth += float(screenDepth == 1.0);
     }
     #ifdef SHADOW_AND_SKY
+        // How much outside air lies before the pixel: by its sky light and distance, or the eye's sky light
+        float skyLight = clamp(unpack2x8Bit(texelFetch(colortex2, ivec2(sampleCoord * screenSize), 0).z).y + float(screenDepth > 1.0), 0.0, 1.0);
+        skyLight = max(clamp(skyLight * (1.0 - exp2(-viewDepth * 0.01 * RAIN_BLOOM_FOG_DENSITY)) + float(screenDepth == 2.0), 0.0, 1.0), eyeBrightnessSmooth.y / 240.0);
+        #if defined ABZA_FOG_KEPT && defined VOLUMETRIC_LIGHT && defined ATMOSPHERE_SCATTERING_FOG
+        if (isEyeInWater == 0 && abzaFogKeptOn()) {
+            // The world's fog of rain hides the distance (abza/sky/WorldAir.glsl): left here is the glow rain has around lamps,
+            // where the blurred picture is more than twice as bright as the pixel
+            float weather = abzaWeatherAt(vec3(0.0));
+            float glow = 0.35 - 0.35 * exp2(-weather * weather * RAIN_BLOOM_FOG_DENSITY * 0.03 * viewDepth);
+            finalColor += max(bloomColor - 2.0 * finalColor, vec3(0.0)) * (glow * skyLight);
+        }
+        else
+        #endif
         if (isEyeInWater == 0) {
-            float skyLight = clamp(unpack2x8Bit(texelFetch(colortex2, ivec2(sampleCoord * screenSize), 0).z).y + float(screenDepth > 1.0), 0.0, 1.0);
-            skyLight = max(clamp(skyLight * (1.0 - exp2(-viewDepth * 0.01 * RAIN_BLOOM_FOG_DENSITY)) + float(screenDepth == 2.0), 0.0, 1.0), eyeBrightnessSmooth.y / 240.0);
             finalColor = mix(bloomColor, finalColor, exp2(-weatherStrength * weatherStrength * skyLight * RAIN_BLOOM_FOG_DENSITY * 0.03 * viewDepth * exp2(-cameraPosition.y / 2000.0 - WORLD_BASIC_HEIGHT / 2000.0)));
         }
     #endif

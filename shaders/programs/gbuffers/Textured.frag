@@ -21,7 +21,7 @@
 layout(location = 0) out vec4 gbufferData0;
 layout(location = 1) out vec4 gbufferData1;
 layout(location = 2) out vec4 gbufferData2;
-#ifdef ENTITIES
+#if defined ENTITIES || defined END_PORTAL
     layout(location = 3) out vec4 entityCoordData;
 #endif
 
@@ -30,6 +30,10 @@ in vec4 texlmcoord;
 in vec3 viewPos;
 
 noperspective in vec4 coordRange;
+
+#ifdef ENTITIES
+    flat in float abzaIsEntity;
+#endif
 
 #define ENTITY_TEXTURE_RESOLUTION 16 // [4 8 16 32 64 128 256 512 1024 2048 4096 8192]
 
@@ -47,9 +51,14 @@ noperspective in vec4 coordRange;
 #include "/libs/Parallax.glsl"
 #include "/abza/materials/Entities.glsl"
 #include "/abza/liquids/RainCover.glsl"
+#include "/abza/materials/GbufferSurface.glsl"
 #ifdef END_PORTAL
     // Block entities (gbuffers_block) take their block's material class: blockEntityId is the block state's id
     #include "/abza/materials/MaterialClass.glsl"
+#endif
+#if defined ENTITIES && defined FIX_HIT_FLASH
+    // The game's overlay: white for a creeper or TNT about to explode, red for a hurt mob; a is how far it covers
+    uniform vec4 entityColor;
 #endif
 #if defined HAND && defined COMPANION_HELD_ITEMS
     // Held items take their item's material class (abza/materials/HeldItems.glsl)
@@ -130,17 +139,12 @@ vec2 calcTextureScale(vec2 dCoordDX, vec2 dCoordDY, vec3 position) {
     return textureScale;
 }
 
-void main() {
-    GbufferData rawData;
-
-    vec2 texcoord = texlmcoord.st;
-    vec2 texGradX = dFdx(texcoord);
-    vec2 texGradY = dFdy(texcoord);
-    vec2 textureScale;
+// The surface's axes in view space (tangent, bitangent, normal). textureScale: the texture coordinate's change per block
+mat3 abzaEntityAxes(vec2 dCoordDX, vec2 dCoordDY, out vec2 textureScale) {
     #if !defined ENTITY_VERTEX_TBN || defined PARTICLE
-        mat3 tbnMatrix = calcTbnMatrix(texGradX, texGradY, viewPos.xyz, textureScale);
+        return calcTbnMatrix(dCoordDX, dCoordDY, viewPos.xyz, textureScale);
     #else
-        textureScale = calcTextureScale(texGradX, texGradY, viewPos.xyz);
+        textureScale = calcTextureScale(dCoordDX, dCoordDY, viewPos.xyz);
         // Gram-Schmidt process fron learnOpenGL
         vec3 T = vertexTbnMatrix[0];
         float TL = dot(T, T);
@@ -155,124 +159,163 @@ void main() {
         // then retrieve perpendicular vector B with the cross product of T and N
         vec3 B = cross(T, N);
 
-        mat3 tbnMatrix = mat3(T, B * signI(dot(B, vertexTbnMatrix[1])), N);
+        return mat3(T, B * signI(dot(B, vertexTbnMatrix[1])), N);
     #endif
-    #if SR_ENABLE
-        texGradX *= renderScale.x;
-        texGradY *= renderScale.y;
+}
+
+#ifdef END_PORTAL
+    // An End portal or gateway: layers of stars seen through it
+    void abzaEndPortal(inout GbufferData data, vec3 viewDir) {
+        vec3 worldDir = -mat3(gbufferModelViewInverse) * viewDir;
+        vec3 worldDirAbs = abs(worldDir);
+        vec3 samplePartAbs = step(vec3(max(worldDirAbs.x, max(worldDirAbs.y, worldDirAbs.z))), worldDirAbs);
+        vec3 samplePart = samplePartAbs * signI(worldDir);
+        float intersection = 1.0 / dot(samplePartAbs, worldDirAbs);
+        vec3 sampleOffsetRaw = samplePart - worldDir * intersection;
+        vec2 sampleOffset = vec2(
+            sampleOffsetRaw.x * (samplePartAbs.y + samplePart.z) - sampleOffsetRaw.z * samplePart.x,
+            sampleOffsetRaw.y * (1.0 - samplePartAbs.y) + sampleOffsetRaw.z * samplePartAbs.y
+        );
+        vec2 endPortalCoord = vec2(0.5 + sampleOffset * 0.5);
+
+        vec3 enderPortalColor = vec3(0.0);
+        for (int i = 0; i < 15; i++) {
+            enderPortalColor += texture(gtexture, endPortalLayer(endPortalCoord, i + 1.0)).rgb * COLORS[i];
+        }
+
+        data.albedo = vec4(clamp(enderPortalColor, vec3(0.0), vec3(1.0)), 1.0);
+        data.metalness = 1.0;
+        data.emissive = 1.0;
+        data.materialID = MAT_END_PORTAL;
+    }
+#endif
+
+// The vertices' colour, and whether the texture's goes over it: not on what is drawn without texture coordinates and partly
+// see-through, which counts as opaque then. Leaves out what would only tint or shade what is behind it. noCoord: whether the
+// texture coordinate stays the same from pixel to pixel
+vec4 abzaVertexColour(bool noCoord, out bool textured) {
+    vec4 vertexColour = color;
+    textured = false;
+    if (dot(abs(texlmcoord.st), vec2(1.0)) > 0.0) {
+        #ifdef BEACON
+            if (color.w < 0.999) discard;
+        #endif
+        #ifdef ENTITIES
+            if (dot(color.rgb, vec3(1.0)) < 0.001 && abs(color.w - 0.5) < 0.49) discard;
+        #endif
+        #if defined ENTITIES || defined HAND
+            if (entityId == ABZA_DECAL_ENTITY) discard;
+        #endif
+        textured = true;
+    }
+    #ifdef ENTITIES
+        else {
+            textured = abs(vertexColour.w - 0.5) > 0.499;
+            vertexColour.w = clamp(vertexColour.w + float(!textured), 0.0, 1.0);
+        }
     #endif
+    #ifdef PARTICLE
+        if (noCoord) {
+            vertexColour = vec4(1.0);
+        }
+    #endif
+    return vertexColour;
+}
+
+// What the surface is made of: by its PBR texture and the material class of the block, item or entity
+void abzaTexturedMaterial(inout GbufferData data, vec2 texcoord) {
+    vec4 specularData = vec4(0.0);
+    #ifdef MC_SPECULAR_MAP
+        specularData = texture(specular, texcoord);
+        SPECULAR_FORMAT(data, specularData);
+    #endif
+    #ifdef END_PORTAL
+        abzaMaterialClass(data, blockEntityId, specularData);
+    #endif
+    #ifdef ABZA_HELD_ITEM_CLASSES
+        abzaHeldItemClass(data, specularData);
+    #endif
+    #ifdef ABZA_ENTITY_CLASSES
+        abzaEntityClass(data, specularData);
+    #endif
+
+    #if defined TRANSPARENT && !defined HAND
+        data.smoothness += step(data.smoothness, 1e-3);
+    #endif
+
+    #ifndef SPECULAR_EMISSIVE
+        data.emissive = 0.0;
+    #endif
+
+    #ifndef LABPBR_POROSITY
+        data.porosity = 0.0;
+    #endif
+
+    #ifdef EMISSIVE
+        data.emissive += step(data.emissive, 1e-3);
+    #endif
+    data.emissive = max(data.emissive, abzaETFEmissive(texlmcoord.p));
+}
+
+// A surface without texture coordinates (Physics Mod's snow, lines of entities) is plain, and glows where it has no texture
+void abzaWithoutCoord(inout GbufferData data, bool textured) {
+    data.parallaxOffset = 0.0;
+    data.smoothness = 0.0;
+    data.metalness = 0.0;
+    data.porosity = 0.0;
+    data.emissive = 0.0;
+    #ifdef ENTITIES
+        if (!textured) {
+            data.albedo.rgb = vec3(1.0);
+            data.emissive = 1.0;
+        }
+    #endif
+}
+
+void main() {
+    vec2 dCoordDX = dFdx(texlmcoord.st);
+    vec2 dCoordDY = dFdy(texlmcoord.st);
+    vec2 textureScale;
+    mat3 tbnMatrix = abzaEntityAxes(dCoordDX, dCoordDY, textureScale);
     float viewDepthInv = inversesqrt(dot(viewPos.xyz, viewPos.xyz));
     vec3 viewDir = viewPos.xyz * (-viewDepthInv);
 
-    rawData.lightmap = texlmcoord.pq;
-    rawData.geoNormal = tbnMatrix[2];
-    rawData.normal = tbnMatrix[2];
-    rawData.materialID = MAT_DEFAULT;
-    #ifdef HAND
-        rawData.materialID = MAT_HAND;
+    #if defined HAND
+        const float materialID = MAT_HAND;
+    #elif defined PARTICLE
+        const float materialID = MAT_PARTICLE;
+    #else
+        const float materialID = MAT_DEFAULT;
     #endif
-    #ifdef PARTICLE
-        rawData.materialID = MAT_PARTICLE;
-    #endif
-    rawData.parallaxOffset = 0.0;
-    rawData.depth = 0.0;
+    GbufferData rawData = abzaBareSurface(vec4(0.0), texlmcoord.pq, tbnMatrix[2], materialID);
 
     #ifdef END_PORTAL
         if (blockEntityId == 8193) {
-            vec3 worldDir = -mat3(gbufferModelViewInverse) * viewDir;
-            vec3 worldDirAbs = abs(worldDir);
-            vec3 samplePartAbs = step(vec3(max(worldDirAbs.x, max(worldDirAbs.y, worldDirAbs.z))), worldDirAbs);
-            vec3 samplePart = samplePartAbs * signI(worldDir);
-            float intersection = 1.0 / dot(samplePartAbs, worldDirAbs);
-            vec3 sampleOffsetRaw = samplePart - worldDir * intersection;
-            vec2 sampleOffset = vec2(
-                sampleOffsetRaw.x * (samplePartAbs.y + samplePart.z) - sampleOffsetRaw.z * samplePart.x,
-                sampleOffsetRaw.y * (1.0 - samplePartAbs.y) + sampleOffsetRaw.z * samplePartAbs.y
-            );
-            vec2 endPortalCoord = vec2(0.5 + sampleOffset * 0.5);
-
-            vec3 enderPortalColor = vec3(0.0);
-            for (int i = 0; i < 15; i++) {
-                enderPortalColor += texture(gtexture, endPortalLayer(endPortalCoord, i + 1.0)).rgb * COLORS[i];
-            }
-
-            rawData.albedo = vec4(clamp(enderPortalColor, vec3(0.0), vec3(1.0)), 1.0);
-            rawData.smoothness = 0.0;
-            rawData.metalness = 1.0;
-            rawData.porosity = 0.0;
-            rawData.emissive = 1.0;
-            rawData.materialID = MAT_END_PORTAL;
+            abzaEndPortal(rawData, viewDir);
         } else
     #endif
     {
-        vec4 albedoData = color;
-        bool useTexAlbedo = false;
-        bool noCoord = dot(abs(texGradX) + abs(texGradY), vec2(1.0)) < 1e-6;
-        if (dot(abs(texcoord), vec2(1.0)) > 0.0) {
-            #ifdef BEACON
-                if (color.w < 0.999) discard;
-            #endif
-            #ifdef ENTITIES
-                if (dot(color.rgb, vec3(1.0)) < 0.001 && abs(color.w - 0.5) < 0.49) discard;
-                #ifndef EMISSIVE
-                    if (abzaEntityDecal(color.w, texlmcoord.pq)) discard;
-                #endif
-            #endif
-            useTexAlbedo = true;
-        }
-        #ifdef ENTITIES
-            else {
-                useTexAlbedo = abs(albedoData.w - 0.5) > 0.499;
-                albedoData.w = clamp(albedoData.w + float(!useTexAlbedo), 0.0, 1.0);
-            }
-        #endif
-        #ifdef PARTICLE
-            if (noCoord) {
-                albedoData = vec4(1.0);
-            }
-        #endif
+        bool noCoord = dot(abs(dCoordDX) + abs(dCoordDY), vec2(1.0)) < 1e-6;
+        bool textured;
+        vec4 albedoData = abzaVertexColour(noCoord, textured);
+        AbzaTexturePlace place = abzaTexturePlace(texlmcoord.st, dCoordDX, dCoordDY, textureScale, coordRange);
 
-        vec2 albedoTexSize = vec2(textureSize(gtexture, 0));
-        vec2 albedoTexelSize = 1.0 / albedoTexSize;
-        vec4 fixedCoordRange = coordRange;
-        if (fwidth(coordRange.x) + fwidth(coordRange.y) > 1e-7) {
-            fixedCoordRange = vec4(0.0, 0.0, 1.0, 1.0);
-        }
-        float parallaxScale = ENTITY_TEXTURE_RESOLUTION / max(textureScale.x * albedoTexSize.x, textureScale.y * albedoTexSize.y);
-        textureScale *= max(parallaxScale, 0.0);
-        vec2 pixelScale = albedoTexSize * textureScale;
-        vec2 quadSize = 1.0 / fixedCoordRange.zw;
-        vec3 anisotropicParam = anisotropicOffsetLod(albedoTexSize, albedoTexelSize, texGradX, texGradY, quadSize);
-        #if (defined ENTITY_PARALLAX && defined PARALLAX) || ANISOTROPIC_FILTERING_QUALITY > 0
-            #ifdef ENTITY_PARALLAX
-                #ifdef PARALLAX
-                    float parallaxOffset = 0.0;
-                    vec3 parallaxTexNormal = vec3(0.0, 0.0, 1.0);
-                    #ifdef VOXEL_PARALLAX
-                        texcoord = perPixelParallax(
-                            texcoord, viewPos.xyz, tbnMatrix, textureScale, albedoTexSize, albedoTexelSize, fixedCoordRange, parallaxTexNormal, parallaxOffset
-                        );
-                    #else
-                        texcoord = calculateParallax(texcoord, viewPos.xyz, tbnMatrix, textureScale, fixedCoordRange, quadSize, albedoTexSize, albedoTexelSize, parallaxOffset);
-                    #endif
-                    rawData.parallaxOffset = clamp(parallaxOffset * parallaxScale, 0.0, 1.0);
-                #endif
+        // Relief as deep as on a block with ENTITY_TEXTURE_RESOLUTION texels a side
+        float parallaxScale = ENTITY_TEXTURE_RESOLUTION / max(place.scale.x * place.size.x, place.scale.y * place.size.y);
+        place.scale *= max(parallaxScale, 0.0);
+        vec3 parallaxSide = vec3(0.0, 0.0, 1.0);
+        #ifdef ENTITY_PARALLAX
+            #ifdef PARALLAX
+                rawData.parallaxOffset = clamp(abzaParallax(place, viewPos.xyz, tbnMatrix, parallaxSide) * parallaxScale, 0.0, 1.0);
             #endif
         #endif
 
-        #if ANISOTROPIC_FILTERING_QUALITY > 0 && !defined PARTICLE && !defined MC_ANISOTROPIC_FILTERING
-            vec4 texAlbedo = anisotropicFilter(texcoord, anisotropicParam.xy, anisotropicParam.z, fixedCoordRange, quadSize);
-        #else
-            vec4 texAlbedo = textureGrad(gtexture, texcoord, texGradX, texGradY);
-        #endif
+        vec4 texAlbedo = abzaTextureColour(place);
+        vec4 normalData = vec4(0.0);
         #ifdef MC_NORMAL_MAP
-            anisotropicParam.z -= 1.0;
-            vec4 normalData = textureLod(normals, texcoord, anisotropicParam.z);
-            #ifdef LABPBR_TEXTURE_AO
-                texAlbedo.rgb *= pow(normalData.b, 1.0 / 2.2);
-            #endif
+            normalData = abzaNormalTexel(place, texAlbedo);
         #endif
-        albedoData *= mix(vec4(1.0), texAlbedo, vec4(float(useTexAlbedo)));
+        albedoData *= mix(vec4(1.0), texAlbedo, vec4(float(textured)));
         #ifdef COLORWHEEL
             float ao;
             vec4 overlayColor;
@@ -280,150 +323,34 @@ void main() {
             albedoData.rgb = mix(albedoData.rgb, overlayColor.rgb, overlayColor.a);
             rawData.lightmap = clamp(rawData.lightmap * 16.0 / 15.0 - 0.5 / 15.0, 0.0, 1.0);
         #endif
-
         if (albedoData.w < max(0.001, alphaTestRef)) discard;
 
         rawData.albedo = albedoData;
-        rawData.smoothness = 0.0;
-        rawData.metalness = 0.0;
-        rawData.porosity = 0.0;
-        rawData.emissive = 0.0;
-
-        #ifdef MC_SPECULAR_MAP
-            vec4 specularData = texture(specular, texcoord);
-            SPECULAR_FORMAT(rawData, specularData);
-            #ifdef END_PORTAL
-                abzaMaterialClass(rawData, blockEntityId, specularData);
-            #endif
-            #ifdef ABZA_HELD_ITEM_CLASSES
-                abzaHeldItemClass(rawData, specularData);
-            #endif
-            #ifdef ABZA_ENTITY_CLASSES
-                abzaEntityClass(rawData, specularData);
-            #endif
-        #elif defined END_PORTAL
-            abzaMaterialClass(rawData, blockEntityId, vec4(0.0));
-        #elif defined ABZA_HELD_ITEM_CLASSES
-            abzaHeldItemClass(rawData, vec4(0.0));
-        #elif defined ABZA_ENTITY_CLASSES
-            abzaEntityClass(rawData, vec4(0.0));
-        #endif
-
-        #if defined TRANSPARENT && !defined HAND
-            rawData.smoothness += step(rawData.smoothness, 1e-3);
-        #endif
-
-        #ifndef SPECULAR_EMISSIVE
-            rawData.emissive = 0.0;
-        #endif
-
-        #ifndef LABPBR_POROSITY
-            rawData.porosity = 0.0;
-        #endif
-
-        #ifdef EMISSIVE
-            rawData.emissive += step(rawData.emissive, 1e-3);
-        #endif
-        rawData.emissive = max(rawData.emissive, abzaETFEmissive(texlmcoord.p));
-
-        #ifdef PARTICLE
-            if (noCoord) {
-                rawData.emissive = 1.0;
-            }
+        abzaTexturedMaterial(rawData, place.at);
+        #if defined ENTITIES && defined FIX_HIT_FLASH
+            // Blended over the texture as the game does, after the material's rules, which go by the texture's own colour
+            rawData.albedo.rgb = mix(rawData.albedo.rgb, entityColor.rgb, entityColor.a);
         #endif
 
         if (noCoord) {
-            // Physics mod snow support
-            rawData.parallaxOffset = 0.0;
-            rawData.smoothness = 0.0;
-            rawData.metalness = 0.0;
-            rawData.porosity = 0.0;
-            rawData.emissive = 0.0;
-            #ifdef ENTITIES
-                if (!useTexAlbedo) {
-                    rawData.albedo.rgb = vec3(1.0);
-                    rawData.emissive = 1.0;
-                }
-            #endif
+            abzaWithoutCoord(rawData, textured);
         } else {
-            float wetStrength = 0.0;
-            vec3 rippleNormal = vec3(0.0, 0.0, 1.0);
-            if (rainyStrength > 0.0) {
-                float porosity = rawData.porosity * 255.0 / 64.0;
-                porosity *= step(porosity, 1.0);
-                float outdoor = abzaRainOutdoor(clamp(15.0 * rawData.lightmap.y - 14.0, 0.0, 1.0),
-                    viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * rawData.geoNormal);
-
-                float porosityDarkness = porosity * outdoor * rainyStrength;
-                rawData.albedo.rgb = pow(rawData.albedo.rgb, vec3(1.0 + porosityDarkness)) * (1.0 - 0.2 * porosityDarkness);
-
-                vec3 worldNormal = mat3(gbufferModelViewInverse) * rawData.geoNormal;
-                vec3 mcPos = viewToWorldPos(viewPos) + cameraPosition;
-                #if RAIN_PUDDLE == 0 || !defined USE_RAIN_PUDDLE
-                #elif RAIN_PUDDLE == 1
-                    wetStrength = clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength * (1.0 - porosity);
-                #elif RAIN_PUDDLE == 2
-                    wetStrength = groundWetStrength(mcPos, worldNormal.y, porosity, outdoor);
-                #endif
-                rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
-
-                #ifdef RAIN_RIPPLES
-                    rippleNormal = rainRippleNormal(mcPos);
-                    rippleNormal.xy *= viewDepthInv / (viewDepthInv + 0.1 * RIPPLE_FADE_SPEED);
-                #endif
-            }
-
-            vec2 quadTexelSize = albedoTexelSize * quadSize;
-            #if (defined PARALLAX_BASED_NORMAL) || (defined VOXEL_PARALLAX)
-                #if defined ENTITY_PARALLAX && defined PARALLAX
-                    if (rawData.parallaxOffset > 0.0
-                        #ifdef VOXEL_PARALLAX
-                            && parallaxTexNormal.z < 0.5
-                        #endif
-                    ) {
-                        #ifdef VOXEL_PARALLAX
-                            rawData.normal = tbnMatrix * parallaxTexNormal;
-                        #else
-                            #ifdef SMOOTH_PARALLAX
-                                rawData.normal = heightBasedNormal(normals, texcoord, fixedCoordRange, quadTexelSize, albedoTexSize, pixelScale);
-                            #else
-                                const float eps = 1e-4;
-                                vec2 tileCoord = (texcoord - fixedCoordRange.xy) * quadTexelSize;
-                                float rD = textureLod(normals, clampCoordRange(tileCoord + vec2(eps * quadTexelSize.x, 0.0), fixedCoordRange), anisotropicParam.z).a;
-                                float lD = textureLod(normals, clampCoordRange(tileCoord - vec2(eps * quadTexelSize.x, 0.0), fixedCoordRange), anisotropicParam.z).a;
-                                float uD = textureLod(normals, clampCoordRange(tileCoord + vec2(0.0, eps * quadTexelSize.y), fixedCoordRange), anisotropicParam.z).a;
-                                float dD = textureLod(normals, clampCoordRange(tileCoord - vec2(0.0, eps * quadTexelSize.y), fixedCoordRange), anisotropicParam.z).a;
-                                rawData.normal = vec3((lD - rD), (dD - uD), step(abs(lD - rD) + abs(dD - uD), 1e-3));
-                            #endif
-                            rawData.normal = mix(rawData.normal, rippleNormal, wetStrength);
-                            rawData.normal = normalize(tbnMatrix * rawData.normal);
-                        #endif
-                        texGradX *= albedoTexSize;
-                        texGradY *= albedoTexSize;
-                        rawData.normal = normalize(mix(rawData.geoNormal, rawData.normal, clamp(inversesqrt(dot(vec4(texGradX, texGradY), vec4(texGradX, texGradY))), 0.0, 1.0)));
-                    } else
-                #endif
+            #ifdef USE_RAIN_PUDDLE
+                const bool puddles = true;
+            #else
+                const bool puddles = false;
+            #endif
+            vec3 worldPos = viewToWorldPos(viewPos.xyz);
+            float wetStrength = abzaRainOn(rawData, worldPos, puddles, false);
+            vec3 rippleNormal = wetStrength > 0.0 ? abzaRainRipples(worldPos + cameraPosition, viewDepthInv) : vec3(0.0, 0.0, 1.0);
+            #if defined ABZA_RELIEF_NORMALS && defined ENTITY_PARALLAX
+                if (abzaOnRelief(rawData.parallaxOffset, parallaxSide)) {
+                    rawData.normal = abzaReliefNormal(place, tbnMatrix, parallaxSide, rippleNormal, wetStrength);
+                } else
             #endif
             {
-                #ifdef SMOOTH_NORMAL
-                    normalData = bilinearNormalSample(normals, texcoord, coordRange, quadTexelSize, albedoTexSize);
-                #endif
-                #ifdef MC_NORMAL_MAP
-                    rawData.normal = NORMAL_FORMAT(normalData.xyz);
-                    rawData.normal.xy *= NORMAL_STRENGTH;
-                #else
-                    rawData.normal = vec3(0.0, 0.0, 1.0);
-                #endif
-                rawData.normal = mix(rawData.normal, rippleNormal, wetStrength);
-                rawData.normal = normalize(tbnMatrix * rawData.normal);
-
-                float NdotV = dot(rawData.normal, viewDir) * inversesqrt(dot(rawData.normal, rawData.normal));
-                vec3 edgeNormal = rawData.normal - viewDir * NdotV;
-                float curveStart = dot(viewDir, rawData.geoNormal);
-                curveStart += float(curveStart == 0.0) * 1e-6;
-                float weight = clamp(curveStart - curveStart * exp(NdotV / curveStart - 1.0), 0.0, 1.0);
-                weight = max(NdotV, curveStart) - weight;
-                rawData.normal = viewDir * weight + edgeNormal * sqrt(max(1.0 - weight * weight, 0.0) / max(dot(edgeNormal, edgeNormal), 1e-20));
+                vec3 normal = abzaTextureNormal(place, normalData, rippleNormal, wetStrength);
+                rawData.normal = abzaTowardViewer(normalize(tbnMatrix * normal), tbnMatrix[2], viewDir);
             }
         }
         #ifdef IRIS_INLINE_GLINT
@@ -437,7 +364,10 @@ void main() {
 
     packUpGbufferDataSolid(rawData, gbufferData0, gbufferData1, gbufferData2);
     #ifdef ENTITIES
-        entityCoordData = abzaEntityCoord(texlmcoord.st);
+        entityCoordData = abzaEntityCoord(texlmcoord.st) * abzaIsEntity;
+    #elif defined END_PORTAL
+        // A block entity in front of an entity
+        entityCoordData = vec4(0.0);
     #endif
 }
 

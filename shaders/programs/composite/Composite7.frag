@@ -45,10 +45,12 @@ in vec2 texcoord;
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
 #include "/abza/temporal/Temporal.glsl"
+#include "/abza/temporal/History.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 float getFarthestPrevDepth(vec2 coord, out float nearest) {
     float farthest = 0.0;
-    // Texels (0, 0) and (1, 0) hold the exposure averages and the top-right texel the focus depth (Composite9, Composite10)
+    // Away from the brightness averages and the corner's focus depth (abza/temporal/KeptTexels.glsl)
     if (coord.x < 3.0 * texelSize.x) {
         coord.y = max(coord.y, 2.0 * texelSize.y);
     }
@@ -129,10 +131,9 @@ vec3 calculateVelocity(vec3 coord, ivec2 texel, float materialID, float parallax
         #ifndef TEMPORAL_IGNORE_HAND_ANIMATION
             view += view * parallaxOffset / max(dot(geoNormal, -view), 1e-5);
             view -= gbufferModelView[3].xyz;
-            float prevHandAnimationX = uintBitsToFloat(texelFetch(colortex6, ivec2(0, 0), 0).x);
-            float prevHandAnimationY = uintBitsToFloat(texelFetch(colortex6, ivec2(1, 0), 0).x);
-            mat3 xRotation = rotation(vec4(0.0, sin(prevHandAnimationX * 0.5), 0.0, cos(prevHandAnimationX * 0.5)));
-            mat3 yRotation = rotation(vec4(sin(prevHandAnimationY * 0.5), 0.0, 0.0, cos(prevHandAnimationY * 0.5)));
+            vec2 handSway = abzaKeptPair(ABZA_KEPT_LENS_SWAY);
+            mat3 xRotation = rotation(vec4(0.0, sin(handSway.x * 0.5), 0.0, cos(handSway.x * 0.5)));
+            mat3 yRotation = rotation(vec4(sin(handSway.y * 0.5), 0.0, 0.0, cos(handSway.y * 0.5)));
             view = xRotation * yRotation * view;
             view += gbufferPreviousModelView[3].xyz;
             view -= view * parallaxOffset / max(dot(geoNormal, -view), 1e-5);
@@ -203,19 +204,19 @@ float circleOfConfusionRadius(float sampleDepth, float focusDepth) {
 }
 
 void main() {
-    float focusDepth = far;
+    // A lens focuses no nearer than its focal length
     #if FOCUS_MODE == 0
         const float minFocalLength = max(FOCAL_LENGTH + 0.01, 0.3);
-        focusDepth = max(minFocalLength, screenToViewDepth(smoothCenterDepth));
+        float focusDepth = max(minFocalLength, screenToViewDepth(smoothCenterDepth));
     #elif FOCUS_MODE == 1
-        focusDepth = MANUAL_FOCUS_DEPTH;
+        float focusDepth = max(FOCAL_LENGTH + 0.01, MANUAL_FOCUS_DEPTH);
     #endif
 
     ivec2 texel = ivec2(gl_FragCoord.st);
     vec4 centerData = texelFetch(colortex3, texel, 0);
+    centerData.rgb = max(centerData.rgb, vec3(0.0));
     float centerDepth = uintBitsToFloat(textureLod(colortex6, texcoord, 0.0).x);
-    // colortex6's first two texels hold the hand animation, not a depth
-    if (texel.y == 0 && texel.x < 2) {
+    if (abzaKeptTexel(texel, ABZA_KEPT_LENS_TEXELS)) {
         centerDepth = focusDepth;
     }
     float centerCoC = circleOfConfusionRadius(centerDepth, focusDepth);
@@ -260,13 +261,16 @@ void main() {
     float materialID = 2.0 * clamp(centerDepth * -1e+10, 0.0, 1.0) + 4.0 * clamp(-centerData.w, 0.0, 1.0);
     vec3 velocity = calculateVelocity(closest, texel, materialID, abs(centerData.w) * PARALLAX_DEPTH * 0.2, cameraMovement);
     velocity = velocity * clamp(inversesqrt(dot(velocity.st, velocity.st)), 0.0, 1.0);
+    // After a jump (a teleport) nothing on screen comes from the last frame, and nothing is blurred
+    bool jumped = abzaHistoryJumped();
+    velocity *= float(!jumped);
 
-    float blendWeight = 1.0;
+    float blendWeight = float(!jumped);
     float historyFrames = 0.0;
     float distanceFactor = 1.0;
     #ifdef TAA
         float depthDiffFactor = getDepthConfidenceFactor(closest, velocity);
-        if (depthDiffFactor < 0.5) {
+        if (depthDiffFactor < 0.5 && !jumped) {
             // Surfaces carried along with the camera, such as a vehicle being ridden
             vec3 carriedVelocity = calculateVelocity(closest, texel, materialID, abs(centerData.w) * PARALLAX_DEPTH * 0.2, vec3(0.0));
             carriedVelocity = carriedVelocity * clamp(inversesqrt(dot(carriedVelocity.st, carriedVelocity.st)), 0.0, 1.0);

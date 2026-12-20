@@ -8,13 +8,17 @@ float abzaETFEmissive(float blockLight) {
     return float(blockLight > 241.0 / 240.0);
 }
 
-// True for shadow-style decals that mods draw over blocks with the entity shadow render type (Zombie Awareness blood):
-// translucent vertex colour at full light 240/240. Textured.frag discards them.
-bool abzaEntityDecal(float vertexAlpha, vec2 lightmap) {
-    return vertexAlpha < 0.999 && all(greaterThan(lightmap, vec2(239.5 / 240.0))) && all(lessThan(lightmap, vec2(240.5 / 240.0)));
-}
+#if defined ENTITIES || defined HAND
+    uniform int entityId;
+#endif
 
-// colortex11 value of an entity fragment: its texture coordinate wrapped 16 times across the texture (xy) and that value's change per pixel (zw, above 0)
+// entity.properties: what is only a decal over the blocks under it, Zombie Awareness's blood and the round shadows Minecraft
+// draws under entities. Oculus leaves those shadows out only while a world has a shadow pass, so without one (the Nether, the
+// End, Umbra) they come, entities' in a held item's model too. The gbuffers' light and material aren't blended, so a decal
+// would replace the block's, and a shadow is drawn at full light: the ground under it would glow. Textured.frag discards them.
+#define ABZA_DECAL_ENTITY 10001
+
+// colortex11 value of an entity fragment (text in the air and lightning, drawn with the same program, leave it 0): its texture coordinate wrapped 16 times across the texture (xy) and that value's change per pixel (zw, above 0)
 vec4 abzaEntityCoord(vec2 coord) {
     return vec4(fract(coord * 16.0), fwidth(coord) * 16.0 + 1.0 / 65535.0);
 }

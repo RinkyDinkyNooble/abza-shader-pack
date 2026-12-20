@@ -276,7 +276,8 @@ void ClassicPBR(inout GbufferData dataSet, vec4 specularData) {
 }
 
 void BedrockRTX(inout GbufferData dataSet, vec4 specularData) {
-    dataSet.smoothness = 1.0 - specularData.b;
+    // Textures without a map read 0 in every channel, alpha too
+    dataSet.smoothness = (1.0 - specularData.b) * float(any(greaterThan(specularData, vec4(0.0))));
     dataSet.metalness = specularData.r;
     dataSet.porosity = 0.0;
     dataSet.emissive = specularData.g;

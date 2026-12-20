@@ -25,6 +25,8 @@ layout(location = 0) out vec4 texBuffer3;
 in vec2 texcoord;
 in vec3 skyColorUp;
 
+#define ABZA_CC_ROOMS
+
 #include "/settings/CloudSettings.glsl"
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
@@ -80,7 +82,9 @@ void main() {
     }
     float cloudDepth;
     #ifdef ABZA_HALF_RES_CLOUDS
-        solidColor = abzaHalfResClouds(solidColor.rgb, worldDir, intersectionData.z, backDepth, cloudDepth);
+        float abzaCover;
+        solidColor = abzaHalfResClouds(solidColor.rgb, worldDir, intersectionData.z, backDepth, abzaCover, abzaCloudDepths);
+        cloudDepth = abzaCloudDepths.y;
     #else
     solidColor = sampleClouds(
         solidColor.rgb, backColor, gbufferModelViewInverse[3].xyz, worldDir, shadowDirection, sunDirection, skyColorUp, intersectionData.xyz, backDepth, cloudDepth
@@ -109,7 +113,8 @@ void main() {
             #if CLOUD_TYPE == 1
                 float minimumDensity = exp(-depthDiff * depthDiff * cloudNoiseScale * cloudNoiseScale * 500.0);
             #elif CLOUD_TYPE == 2
-                float minimumDensity = exp(-depthDiff * CLOUD_REALISTIC_SAMPLE_DENSITY);
+                // The part of the cloud behind the translucent surface
+                float minimumDensity = 1.0 - solidColor.w * abzaCloudShare(abzaCloudDepths, waterViewDepth);
             #else
                 float minimumDensity = 1.0;
             #endif

@@ -1,11 +1,13 @@
 //
 //  ABZA Shader: liquids. Lava's molten look (crust plates drifting on glowing cracks, in blackbody colours), and modded
-//  liquids from Shaders Companion's fluid table (the mod's API.md, "Fluid table", protocol 1): which liquid each modded
+//  liquids from Shaders Companion's fluid table (the mod's API.md, "Fluid table"): which liquid each modded
 //  liquid block is (block ids 9472 plus its slot), each liquid's look, and which liquid the camera is in or last left.
 //
 
 #ifndef ABZA_FLUIDS_GLSL
 #define ABZA_FLUIDS_GLSL
+
+#include "/abza/CompanionLink.glsl"
 
 #define ABZA_FLUID_ID_BASE 9472
 #define ABZA_FLUID_LOOK_WATER 0
@@ -31,7 +33,7 @@ struct AbzaLiquid {
 
     // True when the mod writes the table (without it, Oculus binds the 16 x 16 missing texture)
     bool abzaFluidsReady() {
-        return textureSize(scFluids, 0) == ivec2(256, 32) && texelFetch(scFluids, ivec2(0, 0), 0).xy == vec2(4242.0, 1.0);
+        return textureSize(scFluids, 0) == ivec2(256, 32) && abzaLinked(texelFetch(scFluids, ivec2(0, 0), 0).xy, ABZA_SC_MAGIC, ABZA_SC_FLUIDS_PROTOCOL);
     }
 
     AbzaLiquid abzaLiquid(int slot) {
@@ -42,9 +44,10 @@ struct AbzaLiquid {
         return AbzaLiquid(colour.rgb, colour.a, fog.rgb, max(fog.a, 0.1), body.x, body.y, max(body.z, 0.01), body.w, int(kind.x + 0.5), kind.y > 0.5);
     }
 
-    // The modded liquid the camera is in (its slot); 0 in air, water and lava, and without the mod
+    // The modded liquid the camera is in (its slot); 0 in air, water and lava, and without the mod. Whatever
+    // isEyeInWater says: it is 1 or 2 in modded liquids tagged as water or lava too
     int abzaEyeLiquidSlot() {
-        if (isEyeInWater != 0 || !abzaFluidsReady()) {
+        if (!abzaFluidsReady()) {
             return 0;
         }
         int slot = int(texelFetch(scFluids, ivec2(1, 0), 0).x + 0.5);
@@ -157,14 +160,15 @@ vec2 abzaLiquidSlope(vec2 p, float time, float height, float speed, float footpr
     return slope * height;
 }
 
-// A liquid's own surface frame in world space: x and y along the surface (y downstream on a fall), and its normal.
-// Flowing liquid's quads slope and bend between their two triangles, so every surface facing up or down more than
-// sideways counts as level (world x and z, facing straight up or down): neighbouring quads and triangles then meet
-// without a seam in pattern or shading. Falls take their face's horizontal axis, with y pointing down
+// Whether a liquid's surface counts as level, and not as a fall. Flowing liquid's quads slope and bend between their two
+// triangles, so every one that faces up or down more than sideways does
 bool abzaLiquidLevel(vec3 faceNormal) {
     return abs(faceNormal.y) > 0.5;
 }
 
+// A liquid's own surface frame in world space: x and y along the surface (y downstream on a fall), and its normal. Level ones
+// all have world x and z and face straight up or down, so neighbouring quads and triangles meet without a seam in pattern or
+// shading; falls take their face's horizontal axis, with y pointing down
 mat3 abzaLiquidFrame(vec3 faceNormal) {
     if (abzaLiquidLevel(faceNormal)) {
         return mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, sign(faceNormal.y), 0.0));

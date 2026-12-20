@@ -98,7 +98,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
         #if RAIN_PUDDLE == 1
             wetStrength = clamp(worldNormal.y * 10.0 - 0.1, 0.0, 1.0) * outdoor * rainyStrength;
         #elif RAIN_PUDDLE == 2
-            wetStrength = groundWetStrength(mcPos, worldNormal.y, 1.0, outdoor);
+            wetStrength = groundWetStrength(mcPos, worldNormal.y, 1.0, outdoor, rainyStrength);
         #endif
         rawData.smoothness += (1.0 - rawData.smoothness) * wetStrength;
 
@@ -114,8 +114,6 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
             rawData.albedo.rgb = parameters.tinting.rgb;
             vec3 tangentDir = transpose(tbnMatrix) * viewPos;
             rawData.normal = waterWave(mcPos / 32.0, tangentDir);
-        #else
-            rawData.albedo.rgb = parameters.sampledColour.rgb;
         #endif
     }
     rawData.normal.xy += rippleNormal.xy * wetStrength;
@@ -124,9 +122,10 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
     float NdotV = dot(rawData.normal, viewDir);
     vec3 edgeNormal = rawData.normal - viewDir * NdotV;
     float curveStart = dot(viewDir, tbnMatrix[2]);
+    curveStart += float(curveStart == 0.0) * 1e-6;
     float weight = clamp(curveStart - curveStart * exp(NdotV / curveStart - 1.0), 0.0, 1.0);
     weight = max(NdotV, curveStart) - weight;
-    rawData.normal = viewDir * weight + edgeNormal * max(0.0, inversesqrt(dot(edgeNormal, edgeNormal) / (1.0 - weight * weight)));
+    rawData.normal = viewDir * weight + edgeNormal * sqrt(max(1.0 - weight * weight, 0.0) / max(dot(edgeNormal, edgeNormal), 1e-20));
     float fadeFactor = viewDepthInv * curveStart * gbufferProjection[1].y * screenSize.y;
     rawData.normal = mix(tbnMatrix[2], rawData.normal, fadeFactor / (fadeFactor + 0.2));
 

@@ -1,7 +1,7 @@
 //
 //  ABZA Shader: Shaders Companion's far shadow map (the mod's API.md, "Far terrain", "The far shadow map"): the far
-//  terrain drawn from the light into two cascades, read past the shadow map's reach by far and near texels alike, blended
-//  in across the shadow map's edge, and by the light shafts' samples. Needs libs/Shadow.glsl and abza/far/FarTerrain.glsl.
+//  terrain drawn from the light into two cascades, read past the shadow map's reach and past the chunk terrain, blended in
+//  across their edges, and by the light shafts' samples. Needs libs/Shadow.glsl and abza/far/FarTerrain.glsl.
 //
 
 #ifndef ABZA_FAR_SHADOW_GLSL
@@ -21,11 +21,26 @@
         return abzaFarDrawn() && texelFetch(scFarInfo, ivec2(4, 0), 0).x == 1.0;
     }
 
+    // Texels 4 to 10: in composite5_a from the work group's memory (abzaFarShadowShare), else from the texture
+    #ifdef ABZA_VL_PASS
+        shared vec4 abzaFarShadowRows[7];
+        #define ABZA_FAR_SHADOW_ROW(texel) abzaFarShadowRows[(texel) - 4]
+
+        // Each invocation's share of the copy; barrier() before abzaFarShadowPoint
+        void abzaFarShadowShare() {
+            if (gl_LocalInvocationIndex < 7u) {
+                abzaFarShadowRows[gl_LocalInvocationIndex] = texelFetch(scFarInfo, ivec2(4 + int(gl_LocalInvocationIndex), 0), 0);
+            }
+        }
+    #else
+        #define ABZA_FAR_SHADOW_ROW(texel) texelFetch(scFarInfo, ivec2(texel, 0), 0)
+    #endif
+
     vec3 abzaFarShadowCoord(int cascade, vec3 worldPos) {
         int at = 5 + cascade * 3;
-        vec4 u = texelFetch(scFarInfo, ivec2(at, 0), 0);
-        vec4 v = texelFetch(scFarInfo, ivec2(at + 1, 0), 0);
-        vec4 d = texelFetch(scFarInfo, ivec2(at + 2, 0), 0);
+        vec4 u = ABZA_FAR_SHADOW_ROW(at);
+        vec4 v = ABZA_FAR_SHADOW_ROW(at + 1);
+        vec4 d = ABZA_FAR_SHADOW_ROW(at + 2);
         return vec3(dot(u.xyz, worldPos) + u.w, dot(v.xyz, worldPos) + v.w, dot(d.xyz, worldPos) + d.w);
     }
 
@@ -70,10 +85,22 @@
         return light;
     }
 
+    // How far the far shadow map answers for a point in place of the shadow map: 0 within the shadow map (the square of the
+    // shadow distance in the light's plane), 1 past its edge, and 1 past the chunk terrain, whose chunks are all the shadow
+    // map holds: at a low sun its square reaches far beyond them. 0 without the far shadow map
+    float abzaFarShadowWeight(vec3 worldPos) {
+        vec2 mapPos = abs(worldPosToShadowCoordNoDistort(worldPos).xy);
+        float share = smoothstep(0.8, 0.95, max(mapPos.x, mapPos.y));
+        #ifdef FIX_LOW_SUN_FAR_SHADOW
+            share = max(share, abzaPastChunks(worldPos));
+        #endif
+        return share > 0.0 && abzaFarShadowReady() ? share : 0.0;
+    }
+
     // A point's share of the light from the far shadow map, for the light shafts' samples (in the air: no normal, one
     // comparison); casters within minDistance blocks toward the light are left out. 1 outside both cascades.
     float abzaFarShadowPoint(vec3 worldPos, float minDistance) {
-        vec4 head = texelFetch(scFarInfo, ivec2(4, 0), 0);
+        vec4 head = ABZA_FAR_SHADOW_ROW(4);
         vec3 coord = abzaFarShadowCoord(0, worldPos);
         if (all(lessThan(abs(coord.xy - 0.5), vec2(0.5)))) {
             return abzaFarShadowTap(0, coord.xy, coord.z - minDistance * head.z, head.y);
@@ -87,23 +114,21 @@
 #endif
 
 // The far terrain's shadow on a texel's sunlight, after the shadow map's lookup (which holds only the chunk terrain
-// around the camera): Deferred11 for every opaque texel, Composite5 for water and glass. Where the shadow map doesn't
-// reach (and across its last stretch, blended), the texel takes what the lookup gives outside the shadow map (sky light
+// around the camera): Deferred11 for every opaque texel, Composite5 for water and glass. Where the far shadow map answers
+// (abzaFarShadowWeight), the texel takes what the lookup gives outside the shadow map (sky light
 // and the normal's factor, as libs/Shadow.glsl's branch) times the far shadow map's light. worldPos and worldGeoNormal as
-// the lookup takes them; NdotL, smoothness, porosity and skyLight as the lookup took them; noise 0 to 1; shadowBefore and
-// subsurfaceBefore the lookup's inputs, shadow and subsurfaceScattering its results.
+// the lookup takes them; NdotL, smoothness, porosity, skyLight and weather as the lookup took them; noise 0 to 1; shadowBefore
+// and subsurfaceBefore the lookup's inputs, shadow and subsurfaceScattering its results.
 void abzaFarShadow(
-    vec3 worldPos, vec3 worldGeoNormal, float NdotL, float smoothness, float porosity, float skyLight, float noise,
+    vec3 worldPos, vec3 worldGeoNormal, float NdotL, float smoothness, float porosity, float skyLight, float weather, float noise,
     vec3 shadowBefore, vec3 subsurfaceBefore, inout vec3 shadow, inout vec3 subsurfaceScattering
 ) {
     #ifdef ABZA_FAR_SHADOW_MAP
-        if (weatherStrength >= 0.999) {
+        if (weather >= 0.999) {
             return;
         }
-        // 0 within the shadow map, 1 past its edge (the square of the shadow distance in the light's plane)
-        vec3 shadowCoord = worldPosToShadowCoordNoDistort(worldPos);
-        float outside = smoothstep(0.8, 0.95, max(abs(shadowCoord.x), abs(shadowCoord.y)));
-        if (outside <= 0.0 || !abzaFarShadowReady()) {
+        float share = abzaFarShadowWeight(worldPos);
+        if (share <= 0.0) {
             return;
         }
         float light = abzaFarShadowLight(worldPos, worldGeoNormal, noise);
@@ -117,8 +142,8 @@ void abzaFarShadow(
         vec3 openShadow = shadowBefore * (skyLight * normalFactor);
         vec3 openScattering = subsurfaceBefore * (clamp(SUBSERFACE_SCATTERING_STRENTGH * 1e+10, 0.0, 1.0) * skyLight * (1.0 - normalFactor) * scatterNdotL *
             step(64.5 / 255.0, porosity));
-        shadow = mix(shadow, openShadow * light, outside);
-        subsurfaceScattering = mix(subsurfaceScattering, openScattering * light, outside);
+        shadow = mix(shadow, openShadow * light, share);
+        subsurfaceScattering = mix(subsurfaceScattering, openScattering * light, share);
     #endif
 }
 

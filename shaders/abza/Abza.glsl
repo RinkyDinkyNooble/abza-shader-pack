@@ -2,7 +2,9 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v4_0_0_beta // [v4_0_0_beta]
+#define ABZA_SHADER v4_1_0_beta // [v4_1_0_beta]
+
+#include "/abza/debug/FixSwitches.glsl"
 
 // Shadow filtering
     #define SHADOW_EDGE_SOFTNESS 0.5 // [0.25 0.5 0.75 1.0 1.5 2.0]
@@ -59,7 +61,21 @@
     // #define DEPTH_RELATIVE_REFRACTION
 
 // Rain
-    #define COMPANION_RAIN_COVER
+    // #define COMPANION_RAIN_COVER
+    // Composite14's option, for the world-space fog of rain and the far surfaces it hides (abza/sky/WorldAir.glsl,
+    // abza/reflections/Reflections.glsl)
+    #define RAIN_BLOOM_FOG_DENSITY 1.0 // [0.0 0.01 0.02 0.03 0.04 0.06 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.22 0.24 0.26 0.28 0.3 0.35 0.4 0.45 0.5 0.6 0.7 0.8 0.9 1.0 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2.0 2.2 2.4 2.6 2.8 3.0 3.2 3.4 3.6 3.8 4.0 4.2 4.4 4.6 4.8 5.0 5.5 6.0 6.5 7.0 7.5 8.0 9.5 10.0 11.0 12.0 13.0 14.0 15.0 16.0 17.0 18.0 19.0 20.0 22.0 24.0 26.0 28.0 30.0 32.0 34.0 36.0 38.0 40.0 42.0 44.0 46.0 48.0 50.0 55.0 60.0 65.0 70.0 75.0 80.0 85.0 90.0 95.0 100.0]
+
+// Clouds: every kind (blocky, realistic, the high thin layer, Shaders Companion's) drifts by the world's own time, so players
+// see the same clouds in the same place. The Shaders Companion mod sets scWorldClock (seconds, above 0); without the mod
+// it stays 0 and the clouds drift by this client's clock.
+    // #define COMPANION_SYNCED_CLOUDS
+    #ifdef COMPANION_SYNCED_CLOUDS
+        uniform float scWorldClock;
+        #define ABZA_CLOUD_TIME (scWorldClock > 0.0 ? scWorldClock : frameTimeCounter)
+    #else
+        #define ABZA_CLOUD_TIME frameTimeCounter
+    #endif
 
 // Closed doors keep light out: read by the Shaders Companion mod, which works out the light around closed doors
     // #define COMPANION_DOOR_LIGHT
@@ -102,6 +118,7 @@
     // #define COMPANION_ENTITY_MATERIALS
     // #define COMPANION_REFLECTIONS_ONLY
     #define HELD_ITEM_LOOK 0 // [0 1]
+    // #define COMPANION_HELD_LIGHT
     #define COMPANION_MIRROR_DETAIL 48 // [0 16 32 48 64 96 128 192 256 512]
     #define COMPANION_MIRROR_PLANES 1 // [1 2 3 4]
     // #define WORLD_REFLECTIONS
@@ -111,6 +128,7 @@
 // Ambient occlusion (VBAO and crease shading)
     #define AMBIENT_OCCLUSION
     // #define LATTICE_AMBIENT_OCCLUSION
+    // #define HAND_AMBIENT_OCCLUSION
 
 // Crease shading
     #define CREASE_SHADING_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0]
@@ -122,6 +140,12 @@
     #define SUN_SHEEN_FOCUS 0.45 // [0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.6]
     #define PLANT_GLOW 2.0 // [0.0 0.5 1.0 1.5 2.0 3.0 4.0 6.0]
     #define SHADE_FILL 0.7 // [0.0 0.2 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.25 1.5]
+
+// World-space fog (abza/sky/WorldFog.glsl): the mist of Earth and Eden from Shaders Companion's fog data, and the light of the
+// air's haze and the planets' fog from where a ray passes instead of from where the camera stands
+    // #define COMPANION_FOG
+    // The fog carried by the mod's simulated air around the camera
+    // #define COMPANION_FOG_FLOW
 
 // Planet fog
     #define PLANET_FOG
@@ -162,6 +186,12 @@
 #if ABZA_DIRECT_LIGHT == 0
     #undef PCSS
     #undef SCREEN_SPACE_SHADOW
+#endif
+
+#ifdef COMPANION_FOG
+    #ifdef ABZA_WORLD
+        #define ABZA_WORLD_FOG
+    #endif
 #endif
 
 #ifdef PLANET_FOG

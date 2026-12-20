@@ -2,6 +2,15 @@
     #define CLOUD_PIXEL gl_FragCoord
 #endif
 
+#include "/abza/WorldPlace.glsl"
+
+// How far a noise has moved with the clouds' drift, in repeats of the noise (0 to 1), at so many repeats a second. Added to a
+// place it keeps the place's precision however long the clock has run
+vec2 abzaCloudDrift(vec2 rate) {
+    float minutes = floor(ABZA_CLOUD_TIME / 64.0) * 64.0;
+    return fract(fract(minutes * rate) + (ABZA_CLOUD_TIME - minutes) * rate);
+}
+
 const float cloudNoiseScale = 0.005 / CLOUD_SCALE;
 const float cloudThicknessScale = CLOUD_BLOCKY_THICKNESS * cloudNoiseScale;
 const float CLOUD_BLOCKY_TOP_HEIGHT = CLOUD_BLOCKY_HEIGHT + CLOUD_BLOCKY_THICKNESS;
@@ -18,6 +27,11 @@ float blockyCloudDensity(ivec2 cloudTexel) {
     return step(1.0 - CLOUD_BLOCKY_AMOUNT, texelFetch(noisetex, cloudTexel, 0).z);
 }
 
+// A point (relative to the camera) in the noise of 64 x 64 blocky clouds
+vec2 blockyCloudPlace(vec2 pos) {
+    return (abzaCameraWithin(64.0 / cloudNoiseScale) + pos) * cloudNoiseScale + abzaCloudDrift(CLOUD_SPEED * vec2(4.0, 2.0) * cloudNoiseScale / 64.0) * 64.0;
+}
+
 vec4 blockyCloud(vec3 baseColor, vec3 atmosphere, vec3 worldPos, vec3 worldDir, vec3 shadowDir, vec3 skyColorUp, float backDepth, out float cloudDepth) {
     cloudDepth = -1.0;
 
@@ -29,12 +43,12 @@ vec4 blockyCloud(vec3 baseColor, vec3 atmosphere, vec3 worldPos, vec3 worldDir, 
     vec4 result = vec4(baseColor, 0.0);
     backDepth -= intersection * step(1e-5, backDepth);
     if (intersection >= 0.0 && 0.0 <= backDepth) {
-        vec2 wind = frameTimeCounter * CLOUD_SPEED * vec2(4.0, 2.0);
         vec2 cloudOffset = worldPos.xz + intersection * worldDir.xz;
+        vec2 cloudPlace = blockyCloudPlace(cloudOffset);
         vec3 cloudPos = vec3(
-            (cameraPosition.x + cloudOffset.x + wind.x) * cloudNoiseScale,
+            cloudPlace.x,
             clamp(worldHeight / CLOUD_BLOCKY_THICKNESS - CLOUD_BLOCKY_HEIGHT / CLOUD_BLOCKY_THICKNESS, 0.0, 0.9999),
-            (cameraPosition.z + cloudOffset.y + wind.y) * cloudNoiseScale
+            cloudPlace.y
         );
 
         vec3 stepDir = worldDir;
@@ -98,7 +112,7 @@ vec4 blockyCloud(vec3 baseColor, vec3 atmosphere, vec3 worldPos, vec3 worldDir, 
                 cloudTexel = (cloudTexel + nextVoxel.xz * dirSigned.xz) & 63;
             }
 
-            vec3 cloudColor = sunColor * 10.0 * (1.1 - sqrt(weatherStrength)) * exp(-sqrt(shadowOpticalDepth) * 3.0) * SUNLIGHT_BRIGHTNESS;
+            vec3 cloudColor = sunColor * 10.0 * (1.1 - sqrt(abzaCloudWeatherAt(abzaWorldXZ(cloudOffset)))) * exp(-sqrt(shadowOpticalDepth) * 3.0) * SUNLIGHT_BRIGHTNESS;
             cloudColor += mix(skyColorUp, atmosphere, vec3(pow2(clamp(worldDir.y, 0.0, 1.0)))) * exp(-0.5 * (1.0 - cloudPos.y) * (1.0 - cloudNormal.y));
 
             float cloudDistance = length(cloudOffset);
@@ -134,14 +148,39 @@ float baseCloudNoise(vec2 coord) {
     return textureLod(noisetex, coord, 0.0).w;
 }
 
-float realisticCloudDensity(vec3 cloudPos, vec3 wind, float cloudDistance, int octaves, float weights) {
-    cloudPos += frameTimeCounter * CLOUD_SPEED * vec3(50.0, 0.0, 25.0);
-    float density = baseCloudNoise(cloudPos.xz * 0.00001 / CLOUD_SCALE);
+// The weather over the place the realistic clouds are sampled at
+float abzaCloudWeather = weatherStrength;
+
+// The realistic clouds' x and z over the camera
+vec2 abzaCloudPlace() {
+    return abzaWorldXZ(vec2(CLOUD_REALISTIC_OFFSET_X, CLOUD_REALISTIC_OFFSET_Z));
+}
+
+// The realistic clouds' drift in blocks a second, and in each octave of their noise (set by abzaCloudDrifts)
+const vec2 abzaCloudVelocity = CLOUD_SPEED * vec2(50.0, 25.0);
+#if CLOUD_REALISTIC_OCTAVES > CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES
+    vec2 abzaCloudOctaveDrift[CLOUD_REALISTIC_OCTAVES + 1];
+#else
+    vec2 abzaCloudOctaveDrift[CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES + 1];
+#endif
+
+// Before the noise is read: each octave turns the one before round, scales it up and drifts on its own
+void abzaCloudDrifts() {
+    abzaCloudOctaveDrift[0] = abzaCloudDrift(abzaCloudVelocity * 0.00001 / CLOUD_SCALE);
+    float share = 1.0;
+    for (int i = 1; i < abzaCloudOctaveDrift.length(); i++) {
+        share = CLOUD_REALISTIC_OCTAVE_SCALE * (1.0 - share);
+        abzaCloudOctaveDrift[i] = abzaCloudDrift(abzaCloudVelocity * (share * 0.000015 / CLOUD_SCALE));
+    }
+}
+
+float realisticCloudDensity(vec3 cloudPos, float cloudDistance, int octaves, float weights) {
+    float density = baseCloudNoise(cloudPos.xz * 0.00001 / CLOUD_SCALE + abzaCloudOctaveDrift[0]);
     float weight = 1.0;
-    for (int i = 0; i < octaves; i++) {
-        cloudPos = -cloudPos * CLOUD_REALISTIC_OCTAVE_SCALE - wind;
+    for (int i = 1; i <= octaves; i++) {
+        cloudPos *= -CLOUD_REALISTIC_OCTAVE_SCALE;
         weight *= CLOUD_REALISTIC_OCTAVE_FADE;
-        density += smooth3DNoise(cloudPos * 0.000015 / CLOUD_SCALE) * weight;
+        density += smooth3DNoise(cloudPos * 0.000015 / CLOUD_SCALE + vec3(abzaCloudOctaveDrift[i], 0.0).xzy) * weight;
     }
 
     float heightClamp = pow2(
@@ -153,7 +192,7 @@ float realisticCloudDensity(vec3 cloudPos, vec3 wind, float cloudDistance, int o
     );
 
     float baseCloudAmount = max(CLOUD_REALISTIC_AMOUNT + ABZA_CLOUD_EXTRA, 0.0) * CLOUD_REALISTIC_HARDNESS * 10.0;
-    float cloudAmount = baseCloudAmount + weatherStrength * CLOUD_REALISTIC_RAIN_INCREAMENT * baseCloudAmount;
+    float cloudAmount = baseCloudAmount + abzaCloudWeather * CLOUD_REALISTIC_RAIN_INCREAMENT * baseCloudAmount;
     density = clamp(density / weights + cloudAmount - CLOUD_REALISTIC_HARDNESS * 10.0 - cloudAmount * heightClamp, 0.0, 1.0);
 
     return density;
@@ -170,12 +209,13 @@ const float cloudDensityWeights = (1.0 - pow(CLOUD_REALISTIC_OCTAVE_FADE, CLOUD_
 const float cloudShadowDensityWeights = (1.0 - pow(CLOUD_REALISTIC_OCTAVE_FADE, CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES + 1.0)) / ((1.0 - CLOUD_REALISTIC_OCTAVE_FADE) * CLOUD_REALISTIC_HARDNESS * 10.0);
 
 vec4 sampleRealisticCloud(vec3 cloudPos, vec3 sunDir, vec3 atmosphere, float noise) {
-    vec3 relativeCloudPos = cloudPos - vec3(cameraPosition.x + CLOUD_REALISTIC_OFFSET_X, 0.0, cameraPosition.z + CLOUD_REALISTIC_OFFSET_Z);
+    vec3 relativeCloudPos = cloudPos;
+    relativeCloudPos.xz -= abzaCloudPlace();
     float cloudDistance2 = dot(relativeCloudPos, relativeCloudPos);
     float cloudDistance = inversesqrt(cloudDistance2);
-    vec3 wind = -CLOUD_REALISTIC_OCTAVE_SCALE * frameTimeCounter * CLOUD_SPEED * vec3(50.0, 0.0, 25.0);
     vec4 result = vec4(0.0);
-    result.w = realisticCloudDensity(cloudPos, wind, cloudDistance2 * cloudDistance, CLOUD_REALISTIC_OCTAVES, cloudDensityWeights);
+    abzaCloudWeather = abzaCloudWeatherAt(cloudPos.xz - vec2(CLOUD_REALISTIC_OFFSET_X, CLOUD_REALISTIC_OFFSET_Z));
+    result.w = realisticCloudDensity(cloudPos, cloudDistance2 * cloudDistance, CLOUD_REALISTIC_OCTAVES, cloudDensityWeights);
     if (result.w > 1e-5) {
         float RdotP = 2.0 * dot(sunDir, relativeCloudPos);
         float sunlightOpticalDepth = 0.0;
@@ -189,14 +229,14 @@ vec4 sampleRealisticCloud(vec3 cloudPos, vec3 sunDir, vec3 atmosphere, float noi
             if (sunUp) {
                 vec3 sunlightSamplePos = cloudPos + sunDir * stepLength;
                 sunlightOpticalDepth += realisticCloudDensity(
-                    sunlightSamplePos, wind, sqrt(cloudDistance2 + stepLength * (RdotP + stepLength)),
+                    sunlightSamplePos, sqrt(cloudDistance2 + stepLength * (RdotP + stepLength)),
                     CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES, cloudShadowDensityWeights
                 ) * stepSize;
             }
             if (moonUp) {
                 vec3 moonlightSamplePos = cloudPos - sunDir * stepLength;
                 moonlightOpticalDepth += realisticCloudDensity(
-                    moonlightSamplePos, wind, sqrt(cloudDistance2 + stepLength * (-RdotP + stepLength)),
+                    moonlightSamplePos, sqrt(cloudDistance2 + stepLength * (-RdotP + stepLength)),
                     CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES, cloudShadowDensityWeights
                 ) * stepSize;
             }
@@ -232,14 +272,24 @@ vec4 sampleRealisticCloud(vec3 cloudPos, vec3 sunDir, vec3 atmosphere, float noi
     return result;
 }
 
-// How much the last realisticCloud call covers the background
+// How much the last realisticCloud call covers the background, and its cloud's transmittance-weighted mean and first-hit
+// distances (-1 for none)
 float abzaCloudBlend = 0.0;
+vec2 abzaCloudDepths = vec2(-1.0);
+
+// Shaders Companion's clouds, drawn in place of these while the mod writes them (abzaCompanionClouds)
+#include "/abza/sky/CompanionClouds.glsl"
 
 vec4 realisticCloud(
     vec3 baseColor, vec3 atmosphere, vec3 worldPos, vec3 worldDir, vec3 sunDir, vec3 skyColorUp, vec3 intersectionData, float backDepth, out float cloudDepth
 ) {
+    #ifdef ABZA_COMPANION_CLOUDS
+        if (abzaCompanionClouds()) {
+            return abzaCompanionCloud(baseColor, atmosphere, worldPos, worldDir, sunDir, skyColorUp, intersectionData.z, backDepth, cloudDepth);
+        }
+    #endif
     vec3 cloudPos = worldPos;
-    cloudPos.y += max(300.0 + earthRadius, cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius);
+    cloudPos.y += abzaCameraRadius();
     #ifdef SMOOTH_HORIZON
         intersectionData.x = dot(cloudPos, worldDir);
         intersectionData.y = intersectionData.x * intersectionData.x - dot(cloudPos, cloudPos);
@@ -270,33 +320,40 @@ vec4 realisticCloud(
 
     vec4 result = vec4(baseColor, 0.0);
     cloudDepth = -1.0;
+    abzaCloudDepths = vec2(-1.0);
     if (hit) {
         float cloudTransmittance = 1.0;
-        float stepSize = (endIntersection - startIntersection) / (CLOUD_REALISTIC_HQ_SAMPLES + 1.0);
-        float startNoise = stepSize * bayer64Temporal(CLOUD_PIXEL.xy);
-        float stepTransmittance = -stepSize * CLOUD_REALISTIC_SAMPLE_DENSITY * 1.44269502;
-        cloudPos += worldDir * (startIntersection + startNoise);
-        cloudPos.xz += cameraPosition.xz + vec2(CLOUD_REALISTIC_OFFSET_X, CLOUD_REALISTIC_OFFSET_Z);
-        worldDir *= stepSize;
+        // ABZA: from inside the layer and within 100 blocks of it (abzaNear 1 and down to 0) the steps grow with the
+        // distance, starting short at the camera, and half as many more are taken; even steps from farther off
+        float abzaNear = 1.0 - clamp(max(cloudBottomHeight - cloudPos.y, cloudPos.y - cloudTopHeight) / 100.0, 0.0, 1.0);
+        float abzaSteps = floor(CLOUD_REALISTIC_HQ_SAMPLES * (1.0 + 0.5 * abzaNear));
+        float abzaSpan = endIntersection - startIntersection;
+        float abzaGrowth = log((endIntersection + 24.0) / (startIntersection + 24.0));
+        float abzaJitter = bayer64Temporal(CLOUD_PIXEL.xy);
+        cloudPos.xz += abzaCloudPlace();
+        abzaCloudDrifts();
 
-        float unHitted = 1.0;
+        float abzaDepthSum = 0.0;
         vec3 cloudColor = vec3(0.0);
-        cloudDepth = startIntersection + startNoise;
         NoiseGenerator noiseGenerator = initNoiseGenerator(uvec2(CLOUD_PIXEL.st), uint(frameCounter));
-        for (int i = 0; i < CLOUD_REALISTIC_HQ_SAMPLES; i++) {
-            vec4 sampleCloud = sampleRealisticCloud(cloudPos, sunDir, (skyColorUp + atmosphere) * vec3(0.5) / PI, nextFloat(noiseGenerator));
-            float sampleTransmittance = exp2(sampleCloud.w * stepTransmittance) * cloudTransmittance;
+        for (float i = 0.0; i < abzaSteps; i += 1.0) {
+            float abzaShare = (i + abzaJitter) / (abzaSteps + 1.0);
+            float abzaGrown = (startIntersection + 24.0) * exp(abzaGrowth * abzaShare);
+            float abzaDistance = mix(startIntersection + abzaSpan * abzaShare, abzaGrown - 24.0, abzaNear);
+            float stepSize = mix(abzaSpan, abzaGrown * abzaGrowth, abzaNear) / (abzaSteps + 1.0);
+            vec4 sampleCloud = sampleRealisticCloud(cloudPos + worldDir * abzaDistance, sunDir, (skyColorUp + atmosphere) * vec3(0.5) / PI, nextFloat(noiseGenerator));
+            float sampleTransmittance = exp2(sampleCloud.w * stepSize * -CLOUD_REALISTIC_SAMPLE_DENSITY * 1.44269502) * cloudTransmittance;
             cloudColor += (cloudTransmittance - sampleTransmittance) * sampleCloud.rgb;
+            abzaDepthSum += (cloudTransmittance - sampleTransmittance) * abzaDistance;
+            if (cloudDepth < 0.0 && sampleTransmittance < 0.99999) cloudDepth = abzaDistance;
             cloudTransmittance = sampleTransmittance;
             if (cloudTransmittance < 0.0001) break;
-            unHitted *= float(sampleTransmittance > 0.99999);
-            cloudDepth += stepSize * unHitted;
-            cloudPos += worldDir;
             cloudTransmittance = clamp(cloudTransmittance * 1.005 - 0.005, 0.0, 1.0);
         }
         if (cloudTransmittance < 0.9999) {
             float cloudDensity = 1.0 - cloudTransmittance;
-            float cloudFalloff = exp(-startIntersection / CLOUD_REALISTIC_FADE_DISTANCE);
+            abzaCloudDepths = vec2(max(abzaDepthSum / cloudDensity, cloudDepth), cloudDepth);
+            float cloudFalloff = exp(-mix(startIntersection, abzaCloudDepths.x, abzaNear) / CLOUD_REALISTIC_FADE_DISTANCE);
             cloudColor = cloudColor * cloudFalloff + (1.0 - cloudDensity * cloudFalloff) * atmosphere;
             abzaCloudBlend = cloudDensity * clamp(cloudFalloff * 2.7, 0.0, 1.0);
             cloudColor = mix(baseColor, cloudColor, abzaCloudBlend);
@@ -330,12 +387,12 @@ float cloudShadowBlocky(vec3 worldPos, vec3 shadowDir) {
     float intersection = float(topIntersection * bottomIntersection > 0.0) * min(topIntersection, bottomIntersection);
     float result = 1.0;
     if (intersection > 0.0) {
-        vec2 wind = frameTimeCounter * CLOUD_SPEED * vec2(4.0, 2.0);
         vec2 cloudOffset = worldPos.xz + intersection * shadowDir.xz;
+        vec2 cloudPlace = blockyCloudPlace(cloudOffset);
         vec3 cloudPos = vec3(
-            (cameraPosition.x + cloudOffset.x + wind.x) * cloudNoiseScale,
+            cloudPlace.x,
             clamp(worldHeight / CLOUD_BLOCKY_THICKNESS - CLOUD_BLOCKY_HEIGHT / CLOUD_BLOCKY_THICKNESS, 0.0, 0.9999),
-            (cameraPosition.z + cloudOffset.y + wind.y) * cloudNoiseScale
+            cloudPlace.y
         );
         ivec2 cloudTexel = ivec2(floor(cloudPos.xz)) & 63;
 
@@ -396,8 +453,21 @@ float cloudShadowNoise(vec3 position) {
     return mix(samples.w, samples.x, part.y);
 }
 
+#ifdef ABZA_COMPANION_CLOUDS
+float abzaSundialCloudShadow(vec3 worldPos, vec3 shadowDir);
+
 float cloudShadowRealistic(vec3 worldPos, vec3 shadowDir) {
-    worldPos.y += max(300.0 + earthRadius, cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius);
+    if (abzaCompanionClouds()) {
+        return abzaCompanionCloudShadow(worldPos, shadowDir);
+    }
+    return abzaSundialCloudShadow(worldPos, shadowDir);
+}
+
+float abzaSundialCloudShadow(vec3 worldPos, vec3 shadowDir) {
+#else
+float cloudShadowRealistic(vec3 worldPos, vec3 shadowDir) {
+#endif
+    worldPos.y += abzaCameraRadius();
     float R2 = dot(worldPos, worldPos);
     float RdotP = dot(worldPos, shadowDir);
     float RdotP2 = RdotP * RdotP - R2;
@@ -407,21 +477,20 @@ float cloudShadowRealistic(vec3 worldPos, vec3 shadowDir) {
 
     float cloudTransmittance = 1.0;
     if (startIntersection > 0.0) {
-        vec3 wind = CLOUD_REALISTIC_OCTAVE_SCALE * frameTimeCounter * CLOUD_SPEED * vec3(50.0, 0.0, 25.0) * 0.000015 / CLOUD_SCALE * 64.0;
-
-        vec3 cloudPos = worldPos + vec3(cameraPosition.x + CLOUD_REALISTIC_OFFSET_X, 0.0, cameraPosition.z + CLOUD_REALISTIC_OFFSET_Z) + shadowDir * startIntersection;
-        cloudPos += frameTimeCounter * CLOUD_SPEED * vec3(50.0, 0.0, 25.0);
-        cloudTransmittance = baseCloudShadowNoise(cloudPos.xz * 0.00001 / CLOUD_SCALE * 64.0);
+        abzaCloudDrifts();
+        vec3 cloudPos = worldPos + shadowDir * startIntersection;
+        cloudPos.xz += abzaCloudPlace();
+        abzaCloudWeather = abzaCloudWeatherAt(cloudPos.xz - vec2(CLOUD_REALISTIC_OFFSET_X, CLOUD_REALISTIC_OFFSET_Z));
+        cloudTransmittance = baseCloudShadowNoise((cloudPos.xz * 0.00001 / CLOUD_SCALE + abzaCloudOctaveDrift[0]) * 64.0);
         float weight = 1.0;
-        cloudPos = -cloudPos * CLOUD_REALISTIC_OCTAVE_SCALE * 0.000015 / CLOUD_SCALE * 64.0 + wind;
-        for (int i = 0; i < CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES; i++) {
+        for (int i = 1; i <= CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES; i++) {
+            cloudPos *= -CLOUD_REALISTIC_OCTAVE_SCALE;
             weight *= CLOUD_REALISTIC_OCTAVE_FADE;
-            cloudTransmittance += cloudShadowNoise(cloudPos) * weight;
-            cloudPos = -cloudPos * CLOUD_REALISTIC_OCTAVE_SCALE + wind;
+            cloudTransmittance += cloudShadowNoise((cloudPos * 0.000015 / CLOUD_SCALE + vec3(abzaCloudOctaveDrift[i], 0.0).xzy) * 64.0) * weight;
         }
         const float weights = (1.0 - pow(CLOUD_REALISTIC_OCTAVE_FADE, CLOUD_REALISTIC_SHADOWLIGHT_OCTAVES + 1.0)) / ((1.0 - CLOUD_REALISTIC_OCTAVE_FADE) * CLOUD_REALISTIC_HARDNESS * 10.0);
         float baseCloudAmount = max(CLOUD_REALISTIC_AMOUNT + ABZA_CLOUD_EXTRA, 0.0) * CLOUD_REALISTIC_HARDNESS * 10.0;
-        float cloudAmount = baseCloudAmount + weatherStrength * CLOUD_REALISTIC_RAIN_INCREAMENT * baseCloudAmount;
+        float cloudAmount = baseCloudAmount + abzaCloudWeather * CLOUD_REALISTIC_RAIN_INCREAMENT * baseCloudAmount;
         cloudTransmittance = cloudTransmittance / weights + cloudAmount - CLOUD_REALISTIC_HARDNESS * 10.0;
         float thickness = sqrt(clamp(cloudTransmittance / cloudAmount, 0.0, 1.0));
 
@@ -446,7 +515,7 @@ float cloudShadow(vec3 worldPos, vec3 shadowDir) {
 const float planeCloudHeight = PLANE_CLOUD_HEIGHT + earthRadius + 500.0;
 
 vec4 planeClouds(vec3 worldPos, vec3 worldDir, vec3 sunDirection, vec3 skyColorUp, vec3 intersectionData) {
-    worldPos.y += max(300.0 + earthRadius, cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius);
+    worldPos.y += abzaCameraRadius();
 
     #ifdef SMOOTH_HORIZON
         intersectionData.x = dot(worldPos, worldDir);
@@ -459,16 +528,17 @@ vec4 planeClouds(vec3 worldPos, vec3 worldDir, vec3 sunDirection, vec3 skyColorU
 
     vec4 result = vec4(0.0);
     if (hit) {
-        vec2 wind = frameTimeCounter * PLANE_CLOUD_SPEED * vec2(20.0, 10.0);
-        vec2 cloudPos = worldPos.xz + worldDir.xz * intersection + cameraPosition.xz + wind;
-        wind *= PLANE_CLOUD_OCTAVE_SCALE;
+        vec2 cloudPos = abzaWorldXZ(worldPos.xz + worldDir.xz * intersection) * 0.0001 / PLANE_CLOUD_SCALE;
+        vec2 wind = PLANE_CLOUD_SPEED * vec2(20.0, 10.0) * 0.0001 / PLANE_CLOUD_SCALE;
 
         float cloudDensity = 0.0;
         float weight = 1.0;
         float weights = 0.0;
+        float share = 1.0;
         for (int i = 0; i < PLANE_CLOUD_OCTAVES; i++) {
-            cloudDensity += weight * smooth2DNoise(cloudPos * 0.0001 / PLANE_CLOUD_SCALE);
-            cloudPos = cloudPos * PLANE_CLOUD_OCTAVE_SCALE + wind;
+            cloudDensity += weight * smooth2DNoise(cloudPos + abzaCloudDrift(share * wind / 64.0) * 64.0);
+            cloudPos *= PLANE_CLOUD_OCTAVE_SCALE;
+            share = PLANE_CLOUD_OCTAVE_SCALE * (share + 1.0);
             weights += weight;
             weight *= PLANE_CLOUD_OCTAVE_FADE;
         }

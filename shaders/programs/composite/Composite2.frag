@@ -16,6 +16,10 @@
 //  Reflection filter stage 2
 //
 
+#extension GL_ARB_shader_storage_buffer_object : enable
+#extension GL_ARB_shading_language_420pack : enable
+#extension GL_ARB_shader_image_load_store : enable
+
 #include "/abza/debug/NanDebug.glsl"
 
 layout(location = 0) out vec4 texBuffer4;
@@ -26,23 +30,35 @@ in vec2 texcoord;
 #include "/libs/Uniform.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/GbufferData.glsl"
+#include "/libs/Materials.glsl"
+#define ABZA_FILTER_FROM(texel) texelFetch(colortex4, texel, 0)
 #include "/libs/ReflectionFilter.glsl"
+#ifdef REFLECTION
+    #include "/abza/reflections/ReflectionAccumulation.glsl"
+    #define ABZA_HAND_KEEP
+    #include "/abza/reflections/HandReflections.glsl"
+#endif
 
 void main() {
-    ivec2 texel = ivec2(texcoord * screenSize);
+    ivec2 texel = ivec2(gl_FragCoord.xy);
     vec4 reflectionColor = texelFetch(colortex4, texel, 0);
-    float depth = getWaterDepth(texcoord);
-    #ifdef LOD
-        depth += float(depth == 1.0) * (getLodDepthWater(texcoord) - 1.0);
+    #ifdef REFLECTION
+        if (reflectionColor.w < 0.0) {
+            // ABZA: the hand's, averaged with the frames before here
+            reflectionColor = abzaHandSquare(texel, reflectionColor);
+        } else {
+            float depth = getWaterDepth(texcoord);
+            #ifdef LOD
+                depth += float(depth == 1.0) * (getLodDepthWater(texcoord) - 1.0);
+            #endif
+            if (abs(depth) < 1.0 && reflectionColor.w > 1e-6) {
+                #ifndef COMPANION_DEBUG_VIEW
+                    // (Not with "Reflection paths (debug)": blurring its colours together would make up paths)
+                    reflectionColor = reflectionFilter(reflectionColor, texel, 2.5, false);
+                #endif
+            }
+        }
     #endif
-    if (abs(depth) < 1.0 && reflectionColor.w > 1e-6) {
-        #ifndef COMPANION_DEBUG_VIEW
-            // (Not with "Reflection paths (debug)": blurring its colours together would make up paths)
-            reflectionColor = reflectionFilter(reflectionColor, texel, 2.5, false);
-        #endif
-    } else {
-        discard;
-    }
     texBuffer4 = reflectionColor;
 }
 

@@ -1,5 +1,7 @@
 //
-//  ABZA Shader: steady exposure, and exposure off
+//  ABZA Shader: steady exposure, and exposure off. Only in the worlds with settings of their own (abza/worlds), whose
+//  light the outdoor scene is worked out for: the Nether, the End and other mods' dimensions (a lasting twilight, no sky)
+//  keep the meter.
 //
 
 #if (EXPOSURE_MODE == 1 || EXPOSURE_MODE == 2) && defined ABZA_WORLD
@@ -63,7 +65,7 @@
 
             vec2 eyeLight = vec2(eyeBrightnessSmooth) / 240.0;
             float skyLight = abzaLightCurve(eyeLight.y, 0.75);
-            float blockLevel = clamp(max(eyeLight.x, heldBlockLightValue / 15.0 * 0.7), 0.0, 1.0);
+            float blockLevel = clamp(max(eyeLight.x, abzaHeldLevel(4.5)), 0.0, 1.0);
             vec3 blockLight = abzaLightCurve(blockLevel, VANILLA_BLOCK_LIGHT_FADE) * commonLightColor * 0.3;
             vec3 basic = ABZA_SCENE_BASIC + ABZA_SCENE_ALBEDO * ABZA_SCENE_DIFFUSE * abzaNightLight();
             vec3 indoor = ABZA_SCENE_ALBEDO * ABZA_SCENE_DIFFUSE * blockLight;

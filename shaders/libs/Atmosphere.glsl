@@ -20,8 +20,13 @@ const vec2 earthScaledHeight = 1.44269502 * earthRadius / scaledHeight;
     }
 #endif
 
+// The camera's distance from the planet's centre, as everything here and the clouds place it: at least 300 above the ground
+float abzaCameraRadius() {
+    return max(300.0 + earthRadius, cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius);
+}
+
 vec4 planetIntersectionData(vec3 worldPos, vec3 worldDir) {
-    worldPos.y += max(300.0 + earthRadius, cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius);
+    worldPos.y += abzaCameraRadius();
     #ifdef SMOOTH_HORIZON
         worldDir = horizonSampleDirection(worldDir, worldPos.y);
     #endif
@@ -76,7 +81,7 @@ vec3 singleAtmosphereScattering(
 
     if (intersectionData.y > -atmosphereHeight * atmosphereHeight) {
         vec3 originPos = worldPos;
-        originPos.y += max(cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius, 300.0 + earthRadius);
+        originPos.y += abzaCameraRadius();
 
         float b = intersectionData.x;
         float deltaAtmos = intersectionData.y + atmosphereHeight * atmosphereHeight;
@@ -169,7 +174,7 @@ vec3 singleAtmosphereScattering(
 }
 
 vec3 atmosphereScatteringUp(float lightHeight, float sunLightStrength) {
-    float playerHeight = max(cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius, 300.0 + earthRadius);
+    float playerHeight = abzaCameraRadius();
 
     float atmosphereLength = atmosphereHeight - playerHeight;
     vec3 result = vec3(0.0);
@@ -288,8 +293,9 @@ float snowAbsorptionBeta = 2.0 * SNOW_FOG_DENSITY + blindnessFactor;
 float netherAbsorptionBeta = 0.01 * NETHER_FOG_DENSITY + blindnessFactor;
 float endAbsorptionBeta = 0.01 * END_FOG_DENSITY + blindnessFactor;
 
-vec3 solidAtmosphereScattering(vec3 color, vec3 worldDir, vec3 skyColor, float worldDepth, float skyLight) {
-    float playerHeight = max(cameraPosition.y + WORLD_BASIC_HEIGHT + earthRadius, 300.0 + earthRadius);
+// weather (0 to 1) and mie, its rainyMieBeta: along the way
+vec3 solidAtmosphereScattering(vec3 color, vec3 worldDir, vec3 skyColor, float worldDepth, float skyLight, float weather, float mie) {
+    float playerHeight = abzaCameraRadius();
     vec3 sunLightColor;
     vec3 moonLightColor;
     atmosphereAbsorptionDoubleSideLUT(playerHeight, sunDirection.y, sunLightColor, moonLightColor);
@@ -299,14 +305,17 @@ vec3 solidAtmosphereScattering(vec3 color, vec3 worldDir, vec3 skyColor, float w
     float g2 = g * g;
     sunLightColor *= rayleighPhase(LdotV) + miePhase(LdotV, g, g2);
     moonLightColor *= (rayleighPhase(-LdotV) + miePhase(-LdotV, g, g2)) * mix(NIGHT_BRIGHTNESS, NIGHT_VISION_BRIGHTNESS, nightVision);
-    vec3 scatteringColor = mix((sunLightColor + moonLightColor) * 30.0 * ABZA_DAY_LIGHT, skyColor * 0.25, sqrt(weatherStrength) * 0.99) * skyLight * skyLight;
+    vec3 scatteringColor = mix((sunLightColor + moonLightColor) * 30.0 * ABZA_DAY_LIGHT, skyColor * 0.25, sqrt(weather) * 0.99) * skyLight * skyLight;
 
     vec2 originRelativeHeight = earthScaledHeight - playerHeight / scaledHeight * 1.44269502;
     vec2 originDensity = exp2(originRelativeHeight);
-    vec2 opticalDepth = originDensity * worldDepth * 5.0 * (1.0 + RF_DENSITY * 5.0 * weatherStrength * weatherStrength * skyLight);
-    vec3 absorption = exp2(-opticalDepth.x * rayleighBeta - opticalDepth.y * rainyMieBeta);
+    vec2 opticalDepth = originDensity * worldDepth * 5.0 * (1.0 + RF_DENSITY * 5.0 * weather * weather * skyLight);
+    vec3 absorption = exp2(-opticalDepth.x * rayleighBeta - opticalDepth.y * mie);
     return mix(scatteringColor, color, absorption);
 }
+
+// The length of a ray that ends in the sky, for what blindness swallows on it
+#define ABZA_SKY_BLOCKS 114514.0
 
 float airAbsorption(float depth) {
     return exp(-blindnessFactor * depth);
@@ -316,18 +325,16 @@ vec3 waterFogAbsorption(float waterDepth) {
     return exp(-waterDepth * waterAbsorptionBeta);
 }
 
-vec3 waterFogScattering(vec3 worldDir, vec3 skyColor, float waterDepth, float skyLight) {
+vec3 waterFogScattering(vec3 worldDir, vec3 skyColor, float waterDepth, float skyLight, float weather) {
     float miePhase = miePhase(worldDir.y, 0.4, 0.16);
-    skyColor =
-        (skyColor * 0.8 + sunColor * 2.0 * SUNLIGHT_BRIGHTNESS * (1.0 - (0.75 + 0.25 * float(CLOUD_TYPE != 2)) * weatherStrength)) *
-        (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength);
+    skyColor = abzaSkyFill(skyColor, sunColor, 1.0, weather) * abzaSkyFillWeather(weather);
     vec3 scattering = waterScattering * skyLight * miePhase * skyColor * (1.0 - exp(-waterDepth * waterAbsorptionBeta)) * exp(-16.0 * (1.0 - skyLight) * waterAbsorptionBeta);
     return scattering;
 }
 
-vec3 waterFogTotal(vec3 targetColor, vec3 worldDir, vec3 skyColor, float waterDepth, float skyLight) {
+vec3 waterFogTotal(vec3 targetColor, vec3 worldDir, vec3 skyColor, float waterDepth, float skyLight, float weather) {
     targetColor *= waterFogAbsorption(waterDepth);
-    targetColor += waterFogScattering(worldDir, skyColor, waterDepth, skyLight);
+    targetColor += waterFogScattering(worldDir, skyColor, waterDepth, skyLight, weather);
     return targetColor;
 }
 
@@ -349,14 +356,14 @@ float snowFogAbsorption(float snowDepth) {
     return exp(-snowDepth * snowAbsorptionBeta);
 }
 
-vec3 snowFogScattering(vec3 skyColor, float snowDepth, float skyLight) {
-    vec3 scattering = (skyLight * skyLight * skyLight) * (1.0 - 0.75 * (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength) * skyColor * (1.0 - exp(-snowDepth * snowAbsorptionBeta));
+vec3 snowFogScattering(vec3 skyColor, float snowDepth, float skyLight, float weather) {
+    vec3 scattering = (skyLight * skyLight * skyLight) * abzaSkyFillWeather(weather) * skyColor * (1.0 - exp(-snowDepth * snowAbsorptionBeta));
     return scattering;
 }
 
-vec3 snowFogTotal(vec3 targetColor, vec3 skyColor, float snowDepth, float skyLight) {
+vec3 snowFogTotal(vec3 targetColor, vec3 skyColor, float snowDepth, float skyLight, float weather) {
     targetColor *= snowFogAbsorption(snowDepth);
-    targetColor += snowFogScattering(skyColor, snowDepth, skyLight);
+    targetColor += snowFogScattering(skyColor, snowDepth, skyLight, weather);
     return targetColor;
 }
 

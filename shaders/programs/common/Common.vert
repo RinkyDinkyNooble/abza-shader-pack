@@ -24,8 +24,12 @@ out vec2 texcoord;
 
 #define DOF_FOCUS_TEXTURE 2 // [0 1 2]
 
+#ifdef SKY_COLOR_UP
+    #include "/settings/CloudSettings.glsl"
+#endif
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
+#include "/abza/temporal/KeptTexels.glsl"
 
 #ifdef SKY_COLOR_UP
     out vec3 skyColorUp;
@@ -33,7 +37,6 @@ out vec2 texcoord;
         out vec3 abzaSkyColorNoon;
     #endif
 
-    #include "/settings/CloudSettings.glsl"
     #include "/libs/Atmosphere.glsl"
 #endif
 
@@ -44,6 +47,11 @@ out vec2 texcoord;
     #include "/libs/Common.glsl"
 #endif
 
+#ifdef HELD_LIGHT_SIDES
+    #define ABZA_HELD_LIGHT_FIND
+    #include "/abza/lighting/HeldLight.glsl"
+#endif
+
 #ifdef SMOOTH_CENTER_DEPTH
     out float smoothCenterDepth;
 
@@ -52,18 +60,18 @@ out vec2 texcoord;
 
 void main() {
     vec2 offset = vec2(-float(gl_VertexID & 2), float(min(gl_VertexID, 1) << 1)) + vec2(1.0, -1.0);
-    #if SR_ENABLE && !defined AFTER_SR
+    #if SR_ENABLE && !defined AFTER_SR && !defined ABZA_WHOLE_TARGET
         offset *= renderScale;
     #endif
     texcoord = offset;
     gl_Position = vec4(offset * 2.0 - 1.0, 0.0, 1.0);
 
     #ifdef AVERAGE_EXPOSURE
-        prevExposure = texelFetch(colortex7, ivec2(0), 0).w;
+        prevExposure = texelFetch(colortex7, ABZA_KEPT_QUICK_BRIGHTNESS, 0).w;
     #endif
 
     #ifdef SMOOTH_CENTER_DEPTH
-        float prevCenterDepth = texelFetch(colortex7, ivec2(screenSize - 0.5), 0).w;
+        float prevCenterDepth = texelFetch(colortex7, abzaKeptCorner(), 0).w;
         vec2 screenCenter = vec2(0.5);
         #if SR_ENABLE
             screenCenter *= renderScale;
@@ -95,8 +103,11 @@ void main() {
             viewCurrCenterDepth += (parallaxOffset * 0.2 * PARALLAX_DEPTH) / max(1e-5, abs(geoNormalZ));
             currCenterDepth = viewToScreenDepth(viewCurrCenterDepth);
         #endif
-        float fadeFactor = exp(log(0.5) * frameTime * 10.0 / centerDepthHalflife) * float(prevCenterDepth > 0.0);
-        smoothCenterDepth = mix(currCenterDepth, prevCenterDepth, fadeFactor);
+        // (no depth before the first frame)
+        smoothCenterDepth = currCenterDepth;
+        if (prevCenterDepth > 0.0 && prevCenterDepth <= 1.0) {
+            smoothCenterDepth = mix(currCenterDepth, prevCenterDepth, exp(log(0.5) * frameTime * 10.0 / centerDepthHalflife));
+        }
     #endif
 
     #ifdef SKY_COLOR_UP
@@ -115,15 +126,20 @@ void main() {
         #endif
     #endif
 
+    #if defined HELD_LIGHT_SIDES && defined ABZA_HELD_LIGHT
+        abzaFindHeldLight();
+    #endif
+
     #ifdef PREV_HAND_ANIMATION
-        float prevHandRotationX = uintBitsToFloat(texelFetch(colortex6, ivec2(0, 0), 0).x);
-        float prevHandRotationY = uintBitsToFloat(texelFetch(colortex6, ivec2(1, 0), 0).x);
+        vec2 prevHandTurn = abzaKeptPair(ABZA_KEPT_HAND_TURN);
+        float prevHandRotationX = prevHandTurn.x;
+        float prevHandRotationY = prevHandTurn.y;
         float currHeadRotationX = atan(gbufferModelView[0].x, -gbufferModelView[2].x);
         float currHeadRotationY = asin(clamp(gbufferModelView[1].z, -1.0, 1.0));
         float blendFactor = exp2(-20.0 * frameTime);
         float currHandRotationX = mix(currHeadRotationX, prevHandRotationX + float(abs(currHeadRotationX - prevHandRotationX) > PI) * signMul(2.0 * PI, currHeadRotationX), blendFactor);
         float currHandRotationY = mix(currHeadRotationY, prevHandRotationY, blendFactor);
-        temporalHandRotation = vec2(currHandRotationX, currHeadRotationY);
+        temporalHandRotation = vec2(currHandRotationX, currHandRotationY);
 
         float prevHeadRotationX = atan(gbufferPreviousModelView[0].x, -gbufferPreviousModelView[2].x);
         float prevHeadRotationY = asin(clamp(gbufferPreviousModelView[1].z, -1.0, 1.0));

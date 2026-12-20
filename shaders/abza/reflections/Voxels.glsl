@@ -1,5 +1,6 @@
 //
-//  ABZA Shader: world-space reflections from a voxel copy of the terrain and the player around the camera
+//  ABZA Shader: world-space reflections from a voxel copy of the terrain around the camera, for where Shaders
+//  Companion's cube and lattice (abza/reflections/Companion.glsl) aren't there to show it
 //
 
 // The shadow pass records the terrain within the grid, addressed by world block position wrapped to the grid:
@@ -10,38 +11,24 @@
 //     x: atlas texel of the sprite's corner (x low 16 bits, y high 16 bits)
 //     y: tint (4 bits each, red lowest), block light (bits 12-15), sky light (bits 16-19), texture rotation (bits 20-21),
 //        log2 of the sprite size (bits 22-24), frame tag (bits 25-31)
-// It also records the player model's quads (abzaPlayer) and copies the skin (abzaSkin).
 // Composite0 traces reflections through them where screen-space reflection misses.
 
-#ifdef WORLD_REFLECTIONS
+#if defined WORLD_REFLECTIONS && !defined COMPANION_REFLECTIONS
     #define ABZA_WSR
 #endif
 
 #ifdef ABZA_WSR
     #define ABZA_VOXEL_GRID 128
-    #define ABZA_PLAYER_ID 10000
-    #define ABZA_PLAYER_VERTICES 288
 
     // Distance around the camera where the shadow pass draws everything (shadow.culling = reversed)
     const float voxelDistance = 64.0;
 
     const int abzaVoxelMask = ABZA_VOXEL_GRID - 1;
 
-    #ifndef ABZA_CAMERA_POSITION_INT
-        #define ABZA_CAMERA_POSITION_INT
-        uniform vec3 cameraPositionFract;
-        uniform ivec3 cameraPositionInt;
-    #endif
+    #include "/abza/WorldPlace.glsl"
 
     layout(std430, binding = 0) buffer abzaVoxelFaceBuffer {
         uvec2 abzaVoxelFaces[];
-    };
-
-    layout(std430, binding = 1) buffer abzaPlayerBuffer {
-        int abzaPlayerFrame;
-        uint abzaPlayerLight;
-        vec4 abzaPlayerVertices[ABZA_PLAYER_VERTICES];
-        vec2 abzaPlayerCoords[ABZA_PLAYER_VERTICES];
     };
 
     ivec3 abzaVoxelWrap(ivec3 block) {
@@ -80,12 +67,11 @@
         return coord;
     }
 
-    #ifdef ABZA_VOXEL_WRITE
-        uniform int renderStage;
-        uniform int entityId;
+    #ifdef ABZA_WSR_WRITE
+        #include "/abza/materials/OreHosts.glsl"
+
         in vec4 at_midBlock;
         layout(r32ui) uniform uimage3D abzaVoxels;
-        layout(rgba8) uniform writeonly image2D abzaSkin;
 
         // Records the face this terrain vertex belongs to: the half-block cell behind it, and its sprite, rotation, tint
         // and light. Faces that aren't axis-aligned, and sprites mostly transparent at five points (overlays, glass,
@@ -131,7 +117,7 @@
             vec3 behind = local - gl_Normal * 0.25;
             ivec3 cell = ivec3(clamp(floor(behind * 2.0), 0.0, 1.0));
             uint emission = uint(clamp(round(at_midBlock.w), 0.0, 15.0));
-            uint ore = (material >= 8300 && material < 8400) ? uint(material) : 0u;
+            uint ore = material >= ABZA_ORE_FIRST && material <= ABZA_ORE_LAST ? uint(material) : 0u;
             imageAtomicOr(abzaVoxels, abzaVoxelWrap(block + cameraPositionInt),
                 (1u << uint(cell.x + cell.y * 2 + cell.z * 4)) | (emission << 8) | (uint(isWater) << 12) | (ore << 16));
 
@@ -157,40 +143,12 @@
                 tint.r | (tint.g << 4) | (tint.b << 8) | (light.x << 12) | (light.y << 16) | (uint(rotation) << 20) | (uint(sizeLog2) << 22) | (abzaVoxelFrameTag() << 25)
             );
         }
-
-        // Records the local player's model (a 64 x 64 skinned player within 3 blocks of the camera, 288 vertices)
-        // and copies the skin, 16 texels per vertex
-        void abzaCapturePlayer(vec3 vertexPos, vec2 vertexCoord) {
-            if (renderStage != MC_RENDER_STAGE_ENTITIES || entityId != ABZA_PLAYER_ID || textureSize(gtexture, 0) != ivec2(64)) {
-                return;
-            }
-            vec3 worldPos = mat3(shadowModelViewInverse) * (gl_ModelViewMatrix * vec4(vertexPos, 1.0)).xyz + shadowModelViewInverse[3].xyz;
-            if (dot(worldPos, worldPos) > 9.0) {
-                return;
-            }
-            int vertex = gl_VertexID % ABZA_PLAYER_VERTICES;
-            abzaPlayerVertices[vertex] = vec4(worldPos, 1.0);
-            abzaPlayerCoords[vertex] = vertexCoord;
-            if (vertex == 0) {
-                abzaPlayerFrame = frameCounter;
-                uvec2 light = uvec2(round(clamp(gl_MultiTexCoord1.st / 232.0 - 8.0 / 232.0, 0.0, 1.0) * 15.0));
-                abzaPlayerLight = light.x | (light.y << 4);
-            }
-            for (int i = 0; i < 16; i++) {
-                int index = vertex * 16 + i;
-                if (index < 4096) {
-                    ivec2 texel = ivec2(index & 63, index >> 6);
-                    imageStore(abzaSkin, texel, texelFetch(gtexture, texel, 0));
-                }
-            }
-        }
     #else
         #include "/abza/reflections/SurfaceLight.glsl"
         #include "/abza/liquids/RainCover.glsl"
 
-        // The voxel grid and the skin's copy, read as images
+        // The voxel grid, read as an image
         layout(r32ui) uniform readonly uimage3D abzaVoxels;
-        layout(rgba8) uniform readonly image2D abzaSkin;
         uniform sampler2D abzaAtlas;
 
         // Shades a hit on a block side: false where the side wasn't recorded this frame or its texel is transparent
@@ -279,57 +237,6 @@
                 }
             }
             return false;
-        }
-
-        // Traces a ray against the recorded player model, nearer than maxLength
-        bool abzaPlayerReflection(vec3 worldPos, vec3 worldDir, float maxLength, out vec4 playerColor) {
-            playerColor = vec4(0.0);
-            if (abzaPlayerFrame != frameCounter) {
-                return false;
-            }
-            vec3 toBody = vec3(0.0, -0.8, 0.0) - worldPos;
-            float along = dot(toBody, worldDir);
-            if (along < -1.5 || dot(toBody, toBody) - along * along > 2.25) {
-                return false;
-            }
-            float best = maxLength;
-            vec3 bestNormal = vec3(0.0);
-            vec3 bestAlbedo = vec3(0.0);
-            for (int quad = 0; quad < ABZA_PLAYER_VERTICES / 4; quad++) {
-                vec3 v0 = abzaPlayerVertices[quad * 4].xyz;
-                vec3 edge1 = abzaPlayerVertices[quad * 4 + 1].xyz - v0;
-                vec3 edge2 = abzaPlayerVertices[quad * 4 + 3].xyz - v0;
-                vec3 normal = cross(edge1, edge2);
-                float facing = dot(normal, worldDir);
-                if (abs(facing) < 1e-8) {
-                    continue;
-                }
-                float t = dot(normal, v0 - worldPos) / facing;
-                if (t < 1e-3 || t >= best) {
-                    continue;
-                }
-                vec3 offset = worldPos + worldDir * t - v0;
-                vec2 quadPos = vec2(dot(offset, edge1) / max(dot(edge1, edge1), 1e-8), dot(offset, edge2) / max(dot(edge2, edge2), 1e-8));
-                if (any(lessThan(quadPos, vec2(0.0))) || any(greaterThan(quadPos, vec2(1.0)))) {
-                    continue;
-                }
-                vec2 coord0 = abzaPlayerCoords[quad * 4];
-                vec2 coord = coord0 + quadPos.x * (abzaPlayerCoords[quad * 4 + 1] - coord0) + quadPos.y * (abzaPlayerCoords[quad * 4 + 3] - coord0);
-                vec4 albedo = imageLoad(abzaSkin, clamp(ivec2(coord * 64.0), ivec2(0), ivec2(63)));
-                if (albedo.a < 0.1) {
-                    continue;
-                }
-                best = t;
-                bestAlbedo = albedo.rgb;
-                bestNormal = normalize(normal) * -sign(facing);
-            }
-            if (best >= maxLength) {
-                return false;
-            }
-            float blockLevel = float(abzaPlayerLight & 15u) / 15.0;
-            float skyLevel = float((abzaPlayerLight >> 4) & 15u) / 15.0;
-            playerColor = vec4(pow(bestAlbedo, vec3(2.2)) * abzaSurfaceLight(blockLevel, skyLevel, worldPos + worldDir * best, bestNormal), best);
-            return true;
         }
     #endif
 #endif

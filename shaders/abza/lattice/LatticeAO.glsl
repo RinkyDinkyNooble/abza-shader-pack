@@ -1,5 +1,6 @@
 //
-//  ABZA Shader: ambient occlusion and crease shading from Shaders Companion's lattice ("Steady ambient occlusion"),
+//  ABZA Shader: ambient occlusion and crease shading from Shaders Companion's lattice ("World-Space Ambient
+//  Occlusion"),
 //  shared by Deferred12 (the screen) and deferred14 (the mirror views' lighting), so a surface seen in a mirror is
 //  shaded as it is on screen
 //
@@ -36,20 +37,27 @@ float abzaCreaseLight(float crease, float share) {
     // a world-space normal, with the contact shade from its detail when contactShade and ABZA_LATTICE_CONTACT is defined
     // before this file (the screen's, abza/lighting/AO.glsl; the mirror views and the cube's reflections go without, and
     // their programs leave the detail's textures out). Returns the share the lattice answers: 1 within 18 blocks of the
-    // camera, fading to 0 at 23 (the field's window), 0 where no probe answers or without the field.
+    // camera, fading to 0 at 23 (the field's window reaches 24) and over the last 5 blocks of the lattice's own window,
+    // past which the field isn't baked (64 blocks wide it ends nearer); 0 where no probe answers or without the field.
     float abzaLatticeOcclusionAt(vec3 pos, vec3 normal, bool contactShade, out float occlusion, out float crease) {
         occlusion = 0.0;
         crease = 0.0;
-        if (!abzaLatticeFieldStart()) {
+        if (!abzaLatticeStart() || !abzaLatticeFieldStart()) {
+            return 0.0;
+        }
+        vec3 inWindow = pos + cameraPositionFract + vec3(cameraPositionInt - abzaLatticeMin);
+        vec3 left = min(23.0 - abs(pos), min(inWindow, vec3(abzaLatticeSize) - inWindow));
+        float share = clamp(min(min(left.x, left.y), left.z) / 5.0, 0.0, 1.0);
+        if (share <= 0.0) {
+            // (out of reach: the probes aren't read)
             return 0.0;
         }
         float openness = abzaLatticeOpenness(pos, normal);
-        vec3 reach = abs(pos);
-        float share = openness < 0.0 ? 0.0 : clamp((23.0 - max(max(reach.x, reach.y), reach.z)) / 5.0, 0.0, 1.0);
+        share = openness < 0.0 ? 0.0 : share;
         occlusion = 1.0 - openness;
         float contact = 0.0;
         #ifdef ABZA_LATTICE_CONTACT
-            if (contactShade && share > 0.0 && abzaLatticeStart() && abzaLatticeDetailStart()) {
+            if (contactShade && share > 0.0 && abzaLatticeDetailStart()) {
                 contact = abzaLatticeContact(pos, normal);
             }
         #endif
@@ -57,5 +65,20 @@ float abzaCreaseLight(float crease, float share) {
         return share;
     }
 #endif
+
+// What steady ambient occlusion leaves of a surface's ambient and direct light (abzaSurfaceLight's factors), for a
+// surface point relative to the camera with a world-space normal: the lattice's occlusion and crease where it
+// covers (no contact shade, see abzaLatticeOcclusionAt), 1 elsewhere or with the option off
+void abzaLatticeShade(vec3 pos, vec3 normal, out float ambientShade, out float directShade) {
+    ambientShade = 1.0;
+    directShade = 1.0;
+    #ifdef ABZA_LATTICE_AO
+        float occlusion;
+        float crease;
+        float share = abzaLatticeOcclusionAt(pos, normal, false, occlusion, crease);
+        ambientShade = (1.0 - occlusion * share) * abzaCreaseLight(crease * share, 1.0);
+        directShade = abzaCreaseLight(crease * share, CREASE_SHADING_DIRECT);
+    #endif
+}
 
 #endif

@@ -19,7 +19,7 @@ vec4 reflectionFilter(vec4 originData, ivec2 centerTexel, float offset, bool use
         for (int j = -REFLECTION_FILTER; j < REFLECTION_FILTER + 1; j++) {
             vec2 sampleTexelCoord = centerTexelCoord + vec2(i, j) * coordOffset;
             ivec2 sampleTexel = ivec2(sampleTexelCoord);
-            vec4 sampleData = texelFetch(colortex4, sampleTexel, 0);
+            vec4 sampleData = ABZA_FILTER_FROM(sampleTexel);
             float sampleReflectionDepth = sampleData.w;
             vec4 sampleGbufferData = texelFetch(colortex1, sampleTexel, 0);
             vec3 sampleNormal = decodeNormal(sampleGbufferData.xy);
