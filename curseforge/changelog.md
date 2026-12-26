@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.0-beta (2026-12-25)
+
+- **Thermal Air Simulation** (Atmosphere screen, needs Shaders Companion 4.2.0-beta): the air over lava, fire and running machines shimmers, and so do hot ground by day and the Nether. It is on in the mod's Max preset only. "Heat of hot blocks" and "Heat of hot places" set how strong it is.
+- Players and vehicles that Shaders Companion 4.2.0-beta shows past the render distance are lit by their real shape.
+
+If you play on the mod's Max preset, choose Max once more after the update, or the hot air stays off.
+
+Known in this beta:
+- Reflections and mirrors don't show the shimmer, and lava far away has none.
+- Glossy reflections still leave a faint trail while you walk, and reflections on far water can flicker.
+
 ## 4.1.0-beta (2026-12-20)
 
 This update is about fog and clouds. The three big ones need Shaders Companion 4.1.0-beta, are experimental, and are on in the mod's Max preset only:

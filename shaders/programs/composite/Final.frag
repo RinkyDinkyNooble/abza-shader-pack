@@ -35,6 +35,11 @@ in vec2 texcoord;
 #ifdef LENS_DROPS
     #include "/abza/liquids/LensDrops.glsl"
 #endif
+#ifdef ABZA_HEAT
+    #include "/libs/Common.glsl"
+    #include "/libs/GbufferData.glsl"
+    #include "/abza/sky/HeatShimmer.glsl"
+#endif
 
 // Copyright (C) 2025 Advanced Micro Devices, Inc.
 //
@@ -120,10 +125,15 @@ vec3 FidelityFX_RCAS(sampler2D colortex, vec2 coord, vec3 colorE, vec2 pixelSize
 }
 
 void main() {
-    vec3 color = textureLod(colortex0, texcoord, 0.0).rgb;
+    #ifdef ABZA_HEAT
+        vec2 seenAt = abzaHeatShimmer(texcoord);
+    #else
+        vec2 seenAt = texcoord;
+    #endif
+    vec3 color = textureLod(colortex0, seenAt, 0.0).rgb;
     #ifdef FINAL_SHARPENING
         vec2 pixelSize = 1.0 / vec2(textureSize(colortex0, 0));
-        color = FidelityFX_RCAS(colortex0, texcoord, color, pixelSize);
+        color = FidelityFX_RCAS(colortex0, seenAt, color, pixelSize);
     #endif
     #ifdef LENS_DROPS
         color = abzaLensDrops(color, texcoord);

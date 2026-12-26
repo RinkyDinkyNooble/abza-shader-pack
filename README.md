@@ -13,7 +13,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Oculus | 1.8.0, with Embeddium |
 | OptiFine | Not supported: the light shafts, reflections and far terrain need Iris's custom images and storage buffers, which OptiFine doesn't have |
 | Distant Horizons | Not supported since 4.0.0: Shaders Companion's far terrain replaces it |
-| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 4.1.0 or later: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine, modded liquids, drops on the screen, world-space fog and clouds. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) are at 3.0.4 and come with ABZA Shader 3.0.3 |
+| [Shaders Companion](https://github.com/RinkyDinkyNooble/shaders-companion) | Optional, 4.2.0 or later for everything: far terrain, mirrors in water and glass, steady ambient occlusion, the Auto-PBR Material Engine, modded liquids, drops on the screen, world-space fog and clouds, shimmering hot air. Its versions for Minecraft 1.21.1 to 26.3 (Iris, NeoForge or Fabric) are at 4.1.0-beta and come with ABZA Shader 4.1.0-beta |
 
 ## Presets
 
@@ -25,7 +25,7 @@ The pack is dedicated to the ABZA modpack. It runs in other 1.20.1 Forge setups 
 | Medium | Low plus ambient occlusion, light shafts and volumetric fog, underwater caustics, rain puddles and ripples, 2x texture filtering |
 | High (default) | Medium plus reflections, soft, contact, coloured and cloud shadows and a 2048-pixel shadow map. In the mod's copy also reflections of what is off screen, and modded liquids |
 | Ultra | High plus depth of field, mob shadows, a 4096-pixel shadow map and 4x texture filtering. In the mod's copy also mirrors in water and glass |
-| Max | Only in the mod's copy: Ultra plus the Auto-PBR Material Engine, up to four mirrors at once, every pixel tracing its own rough reflection, drops on the screen, and the experimental World-Space Fog, Fluid Fog Dynamics and Volumetric Cloudscapes |
+| Max | Only in the mod's copy: Ultra plus the Auto-PBR Material Engine, up to four mirrors at once, every pixel tracing its own rough reflection, drops on the screen, shimmering hot air, and the experimental World-Space Fog, Fluid Fog Dynamics and Volumetric Cloudscapes |
 
 ## Gallery
 

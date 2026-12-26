@@ -34,9 +34,11 @@ AbzaFarTexel abzaFarTexel(vec4 albedo, vec4 rawData) {
     AbzaFarTexel texel;
     uvec3 data = uvec3(round(rawData.rgb * 65535.0));
     vec3 n = abzaDataNormal(data.r);
-    // Faces are axis-aligned: the nearest axis, free of the encoding's rounding
+    // The land's faces are axis-aligned: the nearest axis, free of the encoding's rounding (at most half a degree). What
+    // else the mod draws there (distant players and vehicles) has normals of any direction
     vec3 a = abs(n);
-    texel.worldNormal = sign(n) * vec3(a.x >= a.y && a.x >= a.z, a.y > a.x && a.y >= a.z, a.z > a.x && a.z > a.y);
+    vec3 axis = sign(n) * vec3(a.x >= a.y && a.x >= a.z, a.y > a.x && a.y >= a.z, a.z > a.x && a.z > a.y);
+    texel.worldNormal = dot(normalize(n), axis) > 0.9998 ? axis : normalize(n);
     texel.albedo = albedo;
     texel.lightmap = vec2(float(data.g >> 8u), float(data.g & 255u)) / 255.0;
     texel.material = int(data.b) - 1;

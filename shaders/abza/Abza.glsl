@@ -2,7 +2,7 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v4_1_0_beta // [v4_1_0_beta]
+#define ABZA_SHADER v4_2_0_beta // [v4_2_0_beta]
 
 #include "/abza/debug/FixSwitches.glsl"
 
@@ -147,6 +147,12 @@
     // The fog carried by the mod's simulated air around the camera
     // #define COMPANION_FOG_FLOW
 
+// Hot air that bends the picture (abza/sky/HeatShimmer.glsl), from Shaders Companion's heat: over lava, fire and hot machines,
+// and in hot places
+    // #define COMPANION_HEAT
+    #define HEAT_BLOCKS_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0]
+    #define HEAT_PLACES_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0]
+
 // Planet fog
     #define PLANET_FOG
     #define PLANET_FOG_DENSITY 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0 4.0]
@@ -191,6 +197,13 @@
 #ifdef COMPANION_FOG
     #ifdef ABZA_WORLD
         #define ABZA_WORLD_FOG
+    #endif
+#endif
+
+// Nothing shimmers without any air: planets have some where there is fog
+#ifdef COMPANION_HEAT
+    #if ABZA_AIR == 1 || ABZA_FOG == 1
+        #define ABZA_HEAT
     #endif
 #endif
 
