@@ -2,7 +2,7 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v4_2_0_beta // [v4_2_0_beta]
+#define ABZA_SHADER v4_3_0_beta // [v4_3_0_beta]
 
 #include "/abza/debug/FixSwitches.glsl"
 

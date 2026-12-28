@@ -79,7 +79,8 @@ AbzaTexturePlace abzaTexturePlace(vec2 coord, vec2 dx, vec2 dy, vec2 scale, vec4
 
 vec4 abzaTextureColour(AbzaTexturePlace place) {
     #if ANISOTROPIC_FILTERING_QUALITY > 0 && !defined PARTICLE && !defined MC_ANISOTROPIC_FILTERING
-        return anisotropicFilter(place.at, place.filtering.xy, place.filtering.z, place.range, place.perSprite);
+        return anisotropicFilter(place.at, place.filtering.xy, place.filtering.z, place.range, place.perSprite,
+            place.texel * place.perSprite);
     #else
         return textureGrad(gtexture, place.at, place.dx, place.dy);
     #endif

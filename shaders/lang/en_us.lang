@@ -233,7 +233,7 @@ option.COMPANION_REFLECTIONS.comment=Reflections also show what is off screen, s
 option.COMPANION_REFLECTIONS_ONLY=Surround reflections only
 option.COMPANION_REFLECTIONS_ONLY.comment=Every reflection comes from the mod's view of the world, never from the picture on screen.\n§7One even light in all of them, but less fine detail.\n§7Rough blocks then reflect blocks only, no mobs or items.\n§7The presets leave it as you set it.\n\n§7Cost §eMedium§7, more among shiny blocks   §7Default §fOff\n§7Needs §bSurround Reflections
 option.COMPANION_MIRROR=Planar Mirrors
-option.COMPANION_MIRROR.comment=The largest water surfaces and glass walls in view turn into sharp mirrors that show you and everything behind you.\n§7Often faster than without, where water or glass fills the screen.\n\n§7Cost §aLow §7for the first one   §7Default §fOff\n§7Needs §bShaders Companion§7, §bReflection
+option.COMPANION_MIRROR.comment=The largest water surfaces, glass walls and mirrors in view reflect sharply, with you and everything behind you.\n§7Mirrors on furniture need §bAuto-PBR Material Engine§7.\n§7Often faster than without, where water or glass fills the screen.\n\n§7Cost §aLow §7for the first one   §7Default §fOff\n§7Needs §bShaders Companion§7, §bReflection
 option.COMPANION_MIRROR_LIGHTING=Mirror full lighting
 option.COMPANION_MIRROR_LIGHTING.comment=Mirrors show the soft shadows, sky light and light through plants that the world itself has.\nOff, they are lit more simply.\n\n§7Cost §aLow §7for each mirror   §7Default §fOff\n§7Needs §bPlanar Mirrors
 option.COMPANION_MATERIALS=Auto-PBR Material Engine
@@ -881,7 +881,7 @@ option.SHADOW_DISTORTION_FIX.comment=Corrects some shadows on very large faces.\
 
 option.ABZA_SHADER=ABZA Shader version
 option.ABZA_SHADER.comment=A fork of Sundial Lite, made for the ABZA modpack and the Shaders Companion mod.\n§7Licence: GPL-3.0
-value.ABZA_SHADER.v4_2_0_beta=4.2.0-beta
+value.ABZA_SHADER.v4_3_0_beta=4.3.0-beta
 option.entityShadowDistanceMul=Entity shadow distance
 option.entityShadowDistanceMul.comment=How far away entities cast shadows, as a share of the shadow distance: 0.5 of 80 blocks is 40 blocks.\n§bLower§7: faster in crowds.\n\n§7Default §f1.0
 option.SHADOW_ENTITIES=Entity shadows

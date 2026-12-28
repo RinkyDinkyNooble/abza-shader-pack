@@ -17,10 +17,10 @@
     #define ABZA_VIEW_GROUND_ALBEDO 0.3
 
     // The material of class materialClass on a surface of this albedo (linear); false, and a rough surface, for class 0 or
-    // without the mod's table
+    // without the mod's table. The mirror class counts as 0: off screen nothing tells a block's mirror from its frame
     bool abzaViewMaterial(int materialClass, vec3 albedo, out AbzaMaterial material) {
         vec3 values;
-        bool classed = abzaMaterialValues(materialClass, values);
+        bool classed = abzaMaterialValues(materialClass == ABZA_CLASS_MIRROR ? 0 : materialClass, values);
         material = abzaMaterial(values.r, values.g, albedo);
         return classed;
     }

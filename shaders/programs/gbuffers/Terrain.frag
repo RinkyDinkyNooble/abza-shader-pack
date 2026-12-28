@@ -73,6 +73,11 @@ void abzaTerrainMaterial(inout GbufferData data, vec2 texcoord) {
     #else
         abzaMaterialClass(data, material, vec4(0.0));
     #endif
+    #if defined COMPANION_MIRROR && defined COMPANION_MATERIALS
+        if (abzaIsMirror(data, material)) {
+            data.materialID = MAT_MIRROR;
+        }
+    #endif
 
     #ifndef SPECULAR_EMISSIVE
         data.emissive = 0.0;

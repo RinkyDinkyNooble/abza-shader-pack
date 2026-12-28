@@ -7,6 +7,8 @@
 //  block ids) and the lattice (its cells' bits 16-27).
 //  Classes 18 to 20 (sound_metal, sound_copper, sound_dark_metal) are modded blocks the mod takes for metal by their
 //  sound alone; METAL_BY_SOUND 1 gives them the polished class's values (4) wherever classes are read.
+//  Class 22 (mirror) is given to blocks with a mirror on them, which may show the mod's mirror view as water and glass do
+//  (abzaIsMirror), while shaders.properties names shaderscompanion:mirror_blocks.
 //
 
 #ifndef ABZA_MATERIAL_CLASS_GLSL
@@ -19,6 +21,9 @@
 #define ABZA_CLASS_POLISHED 4
 #define ABZA_CLASS_SOUND_METAL_FIRST 18
 #define ABZA_CLASS_SOUND_METAL_LAST 20
+#define ABZA_CLASS_MIRROR 22
+// The least smoothness of a mirror's pixel; the mod looks for the mirror on a block's model by the same (API.md, "Mirror blocks")
+#define ABZA_MIRROR_PIXEL_SMOOTHNESS (234.5 / 255.0)
 
 #ifdef COMPANION_MATERIALS
     uniform sampler2D scMaterials;
@@ -57,6 +62,12 @@ bool abzaMaterialValues(int materialClass, out vec3 values) {
     #else
         return false;
     #endif
+}
+
+// Whether a pixel of a block belongs to its mirror, not to the frame around it: the block has the mirror class and the pixel,
+// by its own map or the class's values, is a metal as smooth as a mirror
+bool abzaIsMirror(GbufferData data, int blockId) {
+    return abzaMaterialClassOf(blockId) == ABZA_CLASS_MIRROR && data.smoothness > ABZA_MIRROR_PIXEL_SMOOTHNESS && data.metalness > 229.5 / 255.0;
 }
 
 // A surface drawn by the gbuffers takes its block id's class, unless its resource pack has a PBR map of its own

@@ -13,6 +13,17 @@ vec2 clampCoordRange(vec2 coord, vec4 coordRange) {
     return coordRange.xy + fract(coord) * coordRange.zw;
 }
 
+// Where a texture filter's sample falls (coord: 0 to 1 over coordRange): one past an edge is folded back over it and stays
+// half a texel inside. In a texture drawn whole it repeats
+vec2 foldCoordRange(vec2 coord, vec4 coordRange, vec2 quadTexelSize) {
+    if (coordRange.z * coordRange.w > 0.99) {
+        return clampCoordRange(coord, coordRange);
+    }
+    vec2 margin = min(0.5 * quadTexelSize, vec2(0.5));
+    coord = abs(coord - 2.0 * round(coord * 0.5));
+    return coordRange.xy + clamp(coord, margin, 1.0 - margin) * coordRange.zw;
+}
+
 vec3 anisotropicOffsetLod(vec2 albedoTexSize, vec2 atlasTexelSize, vec2 texGradX, vec2 texGradY, vec2 quadSize) {
     //https://www.shadertoy.com/view/4lXfzn
     // The pixel's footprint in texels: J J^T has the squared major and minor axes as eigenvalues (no inverse, so a
@@ -37,14 +48,14 @@ vec3 anisotropicOffsetLod(vec2 albedoTexSize, vec2 atlasTexelSize, vec2 texGradX
     return vec3(A, l);
 }
 
-vec4 anisotropicFilter(vec2 coord, vec2 offset, float lod, vec4 coordRange, vec2 quadSize) {
+vec4 anisotropicFilter(vec2 coord, vec2 offset, float lod, vec4 coordRange, vec2 quadSize, vec2 quadTexelSize) {
     #if ANISOTROPIC_FILTERING_QUALITY > 1
-        vec2 sampleCoord = (coord - coordRange.xy) * quadSize + (0.5 - 0.5 * ANISOTROPIC_FILTERING_QUALITY) * offset;
+        vec2 sampleCoord = (coord - coordRange.xy) * quadSize - (0.5 + 0.5 * ANISOTROPIC_FILTERING_QUALITY) * offset;
         vec4 albedo = vec4(0.0);
         float opaque = 0.0;
         for (int i = 0; i < ANISOTROPIC_FILTERING_QUALITY; i++) {
             sampleCoord += offset;
-            vec4 albedoSample = textureLod(gtexture, clampCoordRange(sampleCoord, coordRange), lod);
+            vec4 albedoSample = textureLod(gtexture, foldCoordRange(sampleCoord, coordRange, quadTexelSize), lod);
             albedo.rgb += albedoSample.rgb * albedoSample.a;
             albedo.a += albedoSample.a;
             opaque = max(opaque, albedoSample.a);
@@ -54,7 +65,7 @@ vec4 anisotropicFilter(vec2 coord, vec2 offset, float lod, vec4 coordRange, vec2
         albedo.a = clamp(albedo.a + float(opaque > 0.999), 0.0, 1.0) * clamp(texture(gtexture, coord).a * 10.0, 0.0, 1.0);
     #else
         vec2 noise = blueNoiseTemporal(gl_FragCoord.st * texelSize).xy - 0.5;
-        vec2 sampleCoord = clampCoordRange((coord - coordRange.xy) * quadSize + noise.x * offset, coordRange);
+        vec2 sampleCoord = foldCoordRange((coord - coordRange.xy) * quadSize + noise.x * offset, coordRange, quadTexelSize);
         vec4 albedo = textureLod(gtexture, sampleCoord, lod);
     #endif
 

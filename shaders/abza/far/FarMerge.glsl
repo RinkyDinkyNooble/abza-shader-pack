@@ -2,9 +2,10 @@
 //  ABZA Shader: Shaders Companion's far terrain as gbuffer texels (abza/far/FarMergePass.comp), without material
 //  classes. The opaque layer: the far texel's colour with a noise per 1/16 block, the face's normal, rough surfaces,
 //  Terrain.frag's rules by block id (plants and leaves, their porosity, hard-coded emission), other light sources
-//  glowing by their own light level, rain wetness. The translucent layer (water, glass, ice): water with its waves,
-//  other surfaces smooth unless listed as glowing (Water.frag's rule), rain wetness. Needs libs/GbufferData.glsl and
-//  libs/Common.glsl; the translucent layer also libs/Water.glsl and abza/liquids/WaterWaves.glsl.
+//  glowing by their own light level or where they are drawn at full block light, rain wetness. The translucent layer
+//  (water, glass, ice): water with its waves, other surfaces smooth unless listed as glowing (Water.frag's rule), rain
+//  wetness. Needs libs/GbufferData.glsl and libs/Common.glsl; the translucent layer also libs/Water.glsl and
+//  abza/liquids/WaterWaves.glsl.
 //  Liquids look as the gbuffers draw them (abza/liquids/Fluids.glsl), without their texture's pattern.
 //
 
@@ -21,7 +22,8 @@ uniform sampler2D scFarTranslucentAlbedo;
 uniform sampler2D scFarTranslucentData;
 
 // A far texel's data (API.md, as cube_data): r the face's world normal (octahedral, x high byte, y low), g the light
-// (block high, sky low), b the block.properties id + 1, a the block's own light emission / 15
+// (block high, sky low: the light in front of the face, or its model's own where that is more), b the block.properties
+// id + 1, a the block's own light emission / 15
 struct AbzaFarTexel {
     vec4 albedo;
     vec3 worldNormal;
@@ -102,6 +104,12 @@ bool abzaFarSolid(ivec2 texel, out vec4 data0, out vec4 data1, out vec4 data2) {
     // Other light sources glow by their own light level: none up to level 8, full glow from 14
     if (rawData.emissive < 1e-3) {
         rawData.emissive = smoothstep(8.0 / 15.0, 14.0 / 15.0, far.emission);
+        // Terrain.frag's modded light detection, for what gives light
+        #ifdef MOD_LIGHT_DETECTION
+            if (far.lightmap.x > 0.99999 && material < 0 && far.emission > 0.0) {
+                rawData.emissive = 1.0;
+            }
+        #endif
     }
     rawData.porosity = abzaTerrainPorosity(material);
 

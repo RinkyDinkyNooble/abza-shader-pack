@@ -1,6 +1,6 @@
 //
-//  ABZA Shader: reflections from Shaders Companion's mirror view, the world mirrored in the largest reflecting surfaces
-//  on screen (water levels and glass walls, up to COMPANION_MIRROR_PLANES of them) at screen resolution, each plane's
+//  ABZA Shader: reflections from Shaders Companion's mirror view, the world mirrored in the largest reflecting surfaces on
+//  screen (water levels, glass walls and mirrors, up to COMPANION_MIRROR_PLANES of them) at screen resolution, each plane's
 //  view in its own tile of the textures (layout: the mod's API.md)
 //
 
@@ -113,6 +113,24 @@
         return vec4(abzaMirrorShade(mirror, coord, surfacePos, worldDir), t);
     }
 
+    // Whether a point relative to the camera, on a surface with normal worldGeoNormal, lies in a plane and faces as it does.
+    // height: the point's over the plane
+    bool abzaMirrorHolds(vec4 plane, vec3 worldPos, vec3 worldGeoNormal, out float height) {
+        height = dot(plane.xyz, worldPos) + plane.w;
+        return abs(height) <= 0.03 + length(worldPos) * 2e-3 && dot(worldGeoNormal, plane.xyz) >= 0.9;
+    }
+
+    // Whether it lies in any plane mirrored now
+    bool abzaInMirrorPlane(vec3 worldPos, vec3 worldGeoNormal) {
+        bool held = false;
+        for (int row = 0; row < ABZA_MIRROR_PLANES && !held; row++) {
+            vec4 header;
+            float height;
+            held = abzaMirrorRowHeader(row, header) && abzaMirrorHolds(abzaMirrorRowPlane(row), worldPos, worldGeoNormal, height);
+        }
+        return held;
+    }
+
     // For a reflection ray from a point relative to the camera: when the point lies on one of the mirrored planes,
     // traces the ray through that plane's view's distance map. A ray that stays within one texel of the view (on a flat mirror
     // it runs along the mirrored camera's own ray) is answered by that texel. Otherwise a sample is behind a surface
@@ -134,8 +152,7 @@
             vec4 header;
             if (abzaMirrorRowHeader(row, header)) {
                 mirror.plane = abzaMirrorRowPlane(row);
-                height = dot(mirror.plane.xyz, worldPos) + mirror.plane.w;
-                onPlane = abs(height) <= 0.03 + length(worldPos) * 2e-3 && dot(worldGeoNormal, mirror.plane.xyz) >= 0.9 && dot(worldDir, mirror.plane.xyz) > 0.0;
+                onPlane = abzaMirrorHolds(mirror.plane, worldPos, worldGeoNormal, height) && dot(worldDir, mirror.plane.xyz) > 0.0;
                 if (onPlane) {
                     mirror.row = row;
                     abzaMirrorRowRest(row, header, mirror);

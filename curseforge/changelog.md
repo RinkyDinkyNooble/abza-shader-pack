@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.3.0-beta (2026-12-28)
+
+- **Real-Time Mirrors on furniture** (needs Shaders Companion 4.3.0-beta): the mirrors of Modern Furniture Forked show you and the room as sharply as water and glass do. Planar Mirrors and the Auto-PBR Material Engine both have to be on, as they are in the mod's Max preset.
+- Blocks that are drawn at full light, such as other mods' lamps, glow in Shaders Companion's far terrain as they do close by.
+
+Fixed:
+- Block faces with a bright line at one edge no longer show a thin piece of it at the opposite edge.
+
+Known in this beta:
+- With "Mirror planes" at 1, a much larger window or lake takes the mirror's place, and the mirror shows its old reflection.
+- A mirror seen in another mirror is a plain plate.
+- Glossy reflections still leave a faint trail while you walk, and reflections on far water can flicker.
+
 ## 4.2.0-beta (2026-12-25)
 
 - **Thermal Air Simulation** (Atmosphere screen, needs Shaders Companion 4.2.0-beta): the air over lava, fire and running machines shimmers, and so do hot ground by day and the Nether. It is on in the mod's Max preset only. "Heat of hot blocks" and "Heat of hot places" set how strong it is.

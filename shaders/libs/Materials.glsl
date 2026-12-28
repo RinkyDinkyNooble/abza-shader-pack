@@ -7,3 +7,5 @@
 #define MAT_LINE 6
 // Glass and ice with the camera under water on one side and a dry place on the other
 #define MAT_DRY_GLASS 7
+// The mirror on an opaque block of Shaders Companion's mirror class (translucent surfaces alone are MAT_DRY_GLASS)
+#define MAT_MIRROR 7

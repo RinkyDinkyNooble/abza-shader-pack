@@ -229,8 +229,9 @@ vec4 abzaStepNoise(bool kept) {
 }
 
 // Follows a ray (viewPos and rayDir, in view space) from a surface: the mod's mirror view where it may answer (useMirror), what
-// is on screen, what is known off screen, else the sky. farSurface: the surface is the far terrain's (Voxy's); noise: abzaStepNoise
-AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, bool useMirror, bool farSurface, vec3 noise) {
+// is on screen, what is known off screen, else the sky. translucent: the surface is glass or water, whose rays meet glass;
+// farSurface: it is the far terrain's (Voxy's); noise: abzaStepNoise
+AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, bool useMirror, bool translucent, bool farSurface, vec3 noise) {
     bool isHand = gbufferData.materialID == MAT_HAND;
     #ifdef ABZA_TEST_HAND_STEP
         // Test only (tools/gltest/HandTest.java): the hand's rays start their steps at the same place every frame
@@ -258,7 +259,7 @@ AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, 
     #ifdef ABZA_COMPANION
         // The screen's light holds no glass and no water yet: where a ray from either meets what the screen shows through some, the
         // cube answers, which holds them
-        if (useMirror && !isHand && !ray.missed && abzaCompanionLinked()) {
+        if (translucent && !isHand && !ray.missed && abzaCompanionLinked()) {
             ray.missed = textureLod(depthtex0, ray.at.st, 0.0).x < textureLod(depthtex1, ray.at.st, 0.0).x;
         }
     #endif
@@ -276,7 +277,7 @@ AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, 
         offscreen.sky = mirror.result == 0 ? 1.0 : -1.0;
         offscreen.light = mirror.light;
     } else if (ray.missed && (!isHand || ABZA_HELD_OFFSCREEN)) {
-        offscreen = abzaOffscreenReflection(viewPos, gbufferData.geoNormal, rayDir, useMirror || isHand ? 1.0 : gbufferData.smoothness, gbufferData.lightmap, farSurface, isHand, useMirror && !isHand);
+        offscreen = abzaOffscreenReflection(viewPos, gbufferData.geoNormal, rayDir, translucent || isHand ? 1.0 : gbufferData.smoothness, gbufferData.lightmap, farSurface, isHand, translucent && !isHand);
     }
 
     AbzaReflected seen = AbzaReflected(vec3(0.0), ABZA_SKY_BLOCKS, false, gbufferData.lightmap.y, vec3(0.0));
@@ -321,9 +322,9 @@ AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, 
     return seen;
 }
 
-// The reflection of a surface by one ray (w: the reflection depth). useMirror: whether Shaders Companion's mirror view may
-// answer. Called once in the program: a second call would cost nearly the whole pass again
-vec4 abzaReflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, float strength, bool useMirror) {
+// The reflection of a surface by one ray (w: the reflection depth). translucent: the surface is water, glass or another
+// see-through one. Called once in the program: a second call would cost nearly the whole pass again
+vec4 abzaReflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, float strength, bool translucent) {
     vec3 viewPos;
     #ifdef LOD
         if (depth > 1.0) {
@@ -337,7 +338,19 @@ vec4 abzaReflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, flo
     viewPos += gbufferData.geoNormal * 3e-3;
     bool isHand = gbufferData.materialID == MAT_HAND;
 
-    float softShare = useMirror ? 0.0 : abzaSoftLightShare(gbufferData);
+    // Shaders Companion's mirror view may answer on water and glass, and on the mirror of an opaque block that lies in a
+    // plane mirrored now, which then has no blur at all. Every other opaque surface keeps screen-space and cube reflections:
+    // one lying in a chosen plane (a metal ceiling around glass panels) would take the mirror view where the mod drew it,
+    // the cube elsewhere, and all of it would switch whenever the plane is chosen again
+    bool useMirror = translucent;
+    #ifdef ABZA_MIRROR
+        if (!translucent && gbufferData.materialID == MAT_MIRROR && abzaInMirrorPlane(viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * gbufferData.geoNormal)) {
+            useMirror = true;
+            gbufferData.smoothness = 1.0;
+        }
+    #endif
+
+    float softShare = translucent ? 0.0 : abzaSoftLightShare(gbufferData);
     vec3 softLight = vec3(0.0);
     if (softShare > 0.0) {
         softLight = abzaSoftLight(gbufferData, viewPos, viewDir, f0, f82);
@@ -354,8 +367,8 @@ vec4 abzaReflection(GbufferData gbufferData, float depth, vec3 f0, vec3 f82, flo
     vec4 reflectionColor = vec4(0.0);
     vec3 totalWeight = brdfWeight * strength;
     if (dot(totalWeight, totalWeight) > 1e-6) {
-        vec4 stepNoise = abzaStepNoise(abzaRaysKept(gbufferData, useMirror));
-        AbzaReflected seen = abzaFollowRay(gbufferData, viewPos, rayDir, useMirror, depth > 1.0, stepNoise.xyz);
+        vec4 stepNoise = abzaStepNoise(abzaRaysKept(gbufferData, translucent));
+        AbzaReflected seen = abzaFollowRay(gbufferData, viewPos, rayDir, useMirror, translucent, depth > 1.0, stepNoise.xyz);
         vec3 light = abzaReflectedFog(seen, viewToWorldPos(viewPos), mat3(gbufferModelViewInverse) * rayDir, gbufferData.smoothness, stepNoise.w) + seen.indoor;
         #ifdef ABZA_TEST_WHITE
             // ABZA, test only (tools/gltest): nothing but what the ray meets, which abzaLatticeLit makes 1
@@ -420,7 +433,7 @@ void main() {
                 shownData.smoothness = 1.0;
                 shownData.normal = shownDir;
                 shownData.geoNormal = shownDir;
-                AbzaReflected seen = abzaFollowRay(shownData, vec3(0.0), shownDir, false, false, blueNoiseTemporal(texcoord));
+                AbzaReflected seen = abzaFollowRay(shownData, vec3(0.0), shownDir, false, false, false, blueNoiseTemporal(texcoord));
                 shown = abzaReflectedFog(seen, vec3(0.0), shownWorldDir, 1.0, 0.5) + seen.indoor;
             }
             imageStore(abzaRA, abzaRAWritten(texel), vec4(shown, 1.0));
@@ -478,10 +491,6 @@ void main() {
             #endif
             if (traces) {
                 f0 = signI(f0) * mix(abs(f0), gbufferData.albedo.rgb, gbufferData.metalness);
-                // Shaders Companion picks mirror planes and draws their views from water and translucent blocks only. An
-                // opaque surface lying in a chosen plane (a metal ceiling around glass panels, with material classes or a
-                // PBR resource pack) would take the mirror view where the mod drew it, the cube elsewhere, and all of it
-                // would switch whenever the plane is chosen again: it keeps screen-space and cube reflections instead
                 reflectionColor = abzaReflection(gbufferData, depth, f0, f82, strength, translucent);
                 // Composite5 puts the tint back per pixel, after the filter
                 reflectionColor.rgb /= abzaMetalTint(gbufferData);
