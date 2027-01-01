@@ -35,6 +35,7 @@ uniform sampler2D colortex2;
 #endif
 
 #include "/settings/GlobalSettings.glsl"
+#include "/abza/materials/BlockIds.glsl"
 #include "/libs/GbufferData.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/Water.glsl"
@@ -64,7 +65,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
     rawData.parallaxOffset = 0.0;
     rawData.depth = 0.0;
 
-    int blockId = int(parameters.customId);
+    int blockId = abzaListedId(int(parameters.customId));
     float emissive = clamp(float(max(0, blockId) & 0x7000) - 16384.0, 0.0, 1.0);
     if (blockId < -0.5) {
         #ifdef MOD_WATER_DETECTION

@@ -34,6 +34,7 @@ uniform sampler2D colortex2;
 #endif
 
 #include "/settings/GlobalSettings.glsl"
+#include "/abza/materials/BlockIds.glsl"
 #include "/libs/GbufferData.glsl"
 #include "/libs/Common.glsl"
 #include "/libs/Parallax.glsl"
@@ -62,7 +63,7 @@ void voxy_emitFragment(VoxyFragmentParameters parameters) {
     rawData.parallaxOffset = 0.0;
     rawData.depth = 0.0;
 
-    int blockId = int(parameters.customId);
+    int blockId = abzaListedId(int(parameters.customId));
     if ((max(blockId, 0) & 0x4800) == 0x4800 || blockId == 8198 || blockId == 8206 || blockId == 8207) {
         rawData.materialID = MAT_GRASS;
     }

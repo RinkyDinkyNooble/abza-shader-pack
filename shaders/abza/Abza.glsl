@@ -2,7 +2,7 @@
 //  ABZA Shader: settings and per-world configuration
 //
 
-#define ABZA_SHADER v4_3_0_beta // [v4_3_0_beta]
+#define ABZA_SHADER v4_6_0_beta // [v4_6_0_beta]
 
 #include "/abza/debug/FixSwitches.glsl"
 
@@ -153,6 +153,31 @@
     #define HEAT_BLOCKS_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0]
     #define HEAT_PLACES_STRENGTH 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0]
 
+// Lamps (abza/lighting/Lamps.glsl), from Shaders Companion: the beams of flashlights and gun lights in players' hands, the muzzle
+// flashes of guns and other mods' lights, with shadows and in reflections. Nothing shows while none shines
+    // #define COMPANION_LAMPS
+    // The beams lit and shadowed by the sun's own code, their maps drawn in its shadow pass (abza/lighting/Beam.glsl)
+    // #define COMPANION_LAMPS_SUN
+    // Plants' shadows in the beams fall on all but plants, which are lit by maps without any (abza/lighting/LampData.glsl)
+    // #define COMPANION_LAMPS_GROUND
+    #define MUZZLE_FLASH_LIGHT 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0]
+    #ifdef COMPANION_LAMPS
+        #define ABZA_LAMPS
+        #ifdef COMPANION_LAMPS_GROUND
+            #define ABZA_LAMPS_GROUND
+        #endif
+        #ifdef COMPANION_LAMPS_SUN
+            #define ABZA_LAMPS_SUN
+            // The sun's filters as the player has them, in worlds without a sun too (below)
+            #ifdef PCSS
+                #define ABZA_BEAM_SOFT
+            #endif
+            #ifdef SCREEN_SPACE_SHADOW
+                #define ABZA_BEAM_ON_SCREEN
+            #endif
+        #endif
+    #endif
+
 // Planet fog
     #define PLANET_FOG
     #define PLANET_FOG_DENSITY 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0 3.0 4.0]
@@ -166,8 +191,10 @@
     #define EXPOSURE_DARK_LIMIT 1.0 // [0.0 0.25 0.5 1.0 2.0 4.0 8.0]
 
 // TAA style: 0 Sundial's (history weight cut by speed, clip to twice the standard deviation), 1 sharp (history weight by
-// distance and off-centre sampling, tight clip; abza/temporal/Temporal.glsl, abza/temporal/TaaClip.glsl)
-    #define TAA_STYLE 0 // [0 1]
+// distance and off-centre sampling, tight clip; abza/temporal/Temporal.glsl, abza/temporal/TaaClip.glsl), 2 as 0, but the
+// camera's turn alone doesn't cut the history weight, and thin lights keep their history through the frames that miss them
+// (abza/temporal/ThinLights.glsl)
+    #define TAA_STYLE 2 // [0 1 2]
 
 #include "/abza/World.glsl"
 

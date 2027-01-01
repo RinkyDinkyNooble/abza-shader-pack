@@ -43,6 +43,13 @@ flat out int material;
 #include "/libs/GbufferData.glsl"
 
 #include "/abza/WorldPlace.glsl"
+#include "/abza/lighting/PlantSway.glsl"
+#include "/abza/materials/BlockIds.glsl"
+
+#ifdef ABZA_PLANT_SWAY
+    out vec2 abzaSway;
+    flat out int abzaSwayKind;
+#endif
 
 void main() {
     color = gl_Color.rgb;
@@ -55,9 +62,10 @@ void main() {
     vec3 worldPos = viewToWorldPos(viewPos);
     vec3 mcPos = worldPos + cameraPosition;
 
-    material = int(mc_Entity.x);
+    float blockId = abzaListedId(mc_Entity.x);
+    material = int(blockId);
     int commonWave = max(0, material) & 0x4E00;
-    if (mc_Entity.x < -0.5) {
+    if (blockId < -0.5) {
         // Used for MOD_LIGHT_DETECTION
         #ifdef MOD_PLANT_DETECTION
             if (abs(max(abs(gl_Normal.x), abs(gl_Normal.z)) - 0.5) < 0.4) {
@@ -104,7 +112,7 @@ void main() {
                 material = 20480;
             }
         }
-        if (abs(mc_Entity.x - 8206.5) < 1.0) {
+        if (abs(blockId - 8206.5) < 1.0) {
             material = int(abs(max(abs(gl_Normal.x), abs(gl_Normal.z)) - 0.5) < 0.4) * (18432 + (material - 8206) * 1024);
             commonWave = material & 0x4E00;
         }
@@ -121,6 +129,10 @@ void main() {
         }
     }
 
+    #ifdef ABZA_PLANT_SWAY
+        abzaSway = vec2(0.0);
+        abzaSwayKind = 0;
+    #endif
     #ifdef PLANT_WAVE
         if (commonWave > 16384) {
             int waveType = commonWave & 0x0600;
@@ -131,13 +143,25 @@ void main() {
             if ((commonWave & 0x0200) == 0) {
                 float height = float(((commonWave & 0x0400) >> 10) + int(mc_midTexCoord.t > gl_MultiTexCoord0.t));
                 worldPos.xz -= (waveNoise.x * vec2(0.1, 0.05) + waveNoise.y * vec2(0.02, 0.02)) * height;
+                #ifdef ABZA_PLANT_SWAY
+                    abzaSway = waveNoise * height;
+                    abzaSwayKind = ABZA_SWAY_GRASS;
+                #endif
             }
             else if ((commonWave & 0x0600) == 0x0200) {
                 vec3 waveOffset = waveNoise.x * vec3(0.1 , 0.04, 0.07) + waveNoise.y * vec3(0.02, 0.01, 0.02);
-                waveOffset *= clamp(1.0 - abs(gl_Normal) * float(mc_Entity.x == 8210), 0.0, 1.0);
+                waveOffset *= clamp(1.0 - abs(gl_Normal) * float(blockId == 8210), 0.0, 1.0);
                 worldPos -= waveOffset;
+                #ifdef ABZA_PLANT_SWAY
+                    abzaSway = waveNoise;
+                    abzaSwayKind = int(blockId) == 8210 ? ABZA_SWAY_VINES : ABZA_SWAY_LEAVES;
+                #endif
             }
         }
+    #endif
+
+    #ifdef ABZA_LAMPS_GROUND
+        abzaSwayKind += ABZA_SWAY_GROUND * int(abzaGroundPlant(int(mc_Entity.x), gl_Normal));
     #endif
 
     viewPos = worldToViewPos(worldPos);

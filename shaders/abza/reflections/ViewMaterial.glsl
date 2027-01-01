@@ -65,8 +65,10 @@
 
     // A classed surface found off screen, with the simple lighting of the cube's reflections (abzaSurfaceLight: one
     // shadow sample, no occlusion): albedo linear, normal facing the viewer, rayDir from the viewer to worldPos
-    // ambientShade and directShade as abzaSurfaceLight takes them (steady ambient occlusion)
-    vec3 abzaViewClassedLight(AbzaMaterial material, vec3 albedo, vec3 normal, vec3 rayDir, vec3 worldPos, float blockLevel, float skyLevel, float ambientShade, float directShade) {
+    // groundPlant, ambientShade and directShade as abzaSurfaceLight takes them (steady ambient occlusion)
+    vec3 abzaViewClassedLight(
+        AbzaMaterial material, vec3 albedo, vec3 normal, vec3 rayDir, vec3 worldPos, float blockLevel, float skyLevel, bool groundPlant, float ambientShade, float directShade
+    ) {
         float NdotV = clamp(dot(-rayDir, normal), 0.0, 1.0);
         vec3 nightLight = abzaNightLight();
         vec3 color = albedo * abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, false, nightLight) * abzaAmbientWeight(material, NdotV) * ambientShade;
@@ -76,6 +78,13 @@
                 color += abzaSurfaceSunlight(skyLevel, worldPos, normal, NdotL) * NdotL * directShade *
                     (albedo * abzaDiffuseWeight(material, NdotV) + abzaSunHighlight(material, rayDir, shadowDirection, normal, NdotL, NdotV));
             }
+        #endif
+        #ifdef ABZA_LAMPS
+            vec3 lamps = abzaLampLight(material, albedo, worldPos, worldPos, normal, normal, rayDir, float(MAT_DEFAULT), 0.0, groundPlant, false, vec2(0.0)) * directShade;
+            color += lamps;
+            #ifdef ABZA_LAMP_SHARE
+                abzaLampsHere = lamps;
+            #endif
         #endif
         return color + abzaViewReflection(material, rayDir, normal, worldPos, blockLevel, skyLevel, nightLight);
     }

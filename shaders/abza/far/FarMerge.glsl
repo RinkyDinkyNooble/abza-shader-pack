@@ -14,6 +14,7 @@
 
 #include "/abza/liquids/Fluids.glsl"
 #include "/abza/materials/TerrainRules.glsl"
+#include "/abza/materials/BlockIds.glsl"
 #include "/abza/materials/SeenSurface.glsl"
 
 uniform sampler2D scFarAlbedo;
@@ -43,7 +44,7 @@ AbzaFarTexel abzaFarTexel(vec4 albedo, vec4 rawData) {
     texel.worldNormal = dot(normalize(n), axis) > 0.9998 ? axis : normalize(n);
     texel.albedo = albedo;
     texel.lightmap = vec2(float(data.g >> 8u), float(data.g & 255u)) / 255.0;
-    texel.material = int(data.b) - 1;
+    texel.material = abzaListedId(int(data.b) - 1);
     texel.emission = rawData.a;
     return texel;
 }

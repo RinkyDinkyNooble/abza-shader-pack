@@ -73,12 +73,20 @@
                 // Opaque surfaces only: water and glass (alpha below 1) keep their own look
                 AbzaMaterial material;
                 if (albedoTexel.a > 0.999 && abzaViewMaterial(abzaViewTexelClass(texel.id), linearAlbedo, material)) {
-                    return abzaViewClassedLight(material, linearAlbedo, texel.normal, rayDir, surfacePos, texel.blockLevel, texel.skyLevel, ambientShade, directShade) +
+                    light = abzaViewClassedLight(material, linearAlbedo, texel.normal, rayDir, surfacePos, texel.blockLevel, texel.skyLevel, texel.groundPlant, ambientShade, directShade) +
                         linearAlbedo * emissive * PBR_BRIGHTNESS * PI;
+                    #ifdef ABZA_LAMPS
+                        abzaCountLamps(light);
+                    #endif
+                    return light;
                 }
             #endif
-            light = linearAlbedo * (abzaSurfaceLight(texel.blockLevel, texel.skyLevel, surfacePos, texel.normal, translucent, ambientShade, directShade) +
-                emissive * PBR_BRIGHTNESS * PI) * (pane ? albedoTexel.a : 1.0);
+            light = abzaSurfaceLight(texel.blockLevel, texel.skyLevel, surfacePos, texel.normal, translucent, texel.groundPlant, ambientShade, directShade) +
+                emissive * PBR_BRIGHTNESS * PI;
+            #ifdef ABZA_LAMPS
+                abzaCountLamps(light);
+            #endif
+            light = linearAlbedo * light * (pane ? albedoTexel.a : 1.0);
         }
         #ifdef ABZA_COMPANION_WATER
             if (water || pane) {

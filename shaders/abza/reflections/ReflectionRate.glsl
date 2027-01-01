@@ -3,13 +3,17 @@
 //  reflection filter (Composite1 to 3) and a faint one adds little, so each frame only some tiles of 8 x 8 pixels trace them
 //  (a half or a quarter, in turn) and Composite1 gives the other tiles' pixels the result of the same place in the tracing tile,
 //  8 pixels away, where they have kept none of their own. The reflection keeps its full physical strength; only the number of
-//  rays changes. Water, glass, the hand, smooth surfaces and pixels whose tracer shows another surface trace for themselves.
+//  rays changes. Water, glass, the hand, smooth surfaces, far ones (abza/reflections/FarReflections.glsl) and pixels whose tracer
+//  shows another surface trace for themselves.
 //
 
 #ifndef ABZA_REFLECTION_RATE_GLSL
 #define ABZA_REFLECTION_RATE_GLSL
 
 #define ROUGH_REFLECTION_RATE 2 // [1 2 4]
+
+// Up to this smoothness a reflection may always be shared
+#define ABZA_SHARED_SMOOTHNESS 0.8
 
 // Composite0 writes this reflection depth (abzaRA's a) where the group's tracer answers for the pixel
 #define ABZA_REFLECTION_SHARED -1.0
@@ -31,10 +35,10 @@
     }
 
     // Whether a surface's reflection may be shared within its group: an opaque surface whose reflection the filter
-    // blurs over at least about 30 pixels (smoothness up to 0.8), or a less smooth than nearly flawless one whose
+    // blurs over at least about 30 pixels (ABZA_SHARED_SMOOTHNESS), or a less smooth than nearly flawless one whose
     // reflection is faint (under a tenth of the light, a dielectric seen from the front)
     bool abzaReflectionShareable(float smoothness, float strength, vec3 f0, vec3 f82, float NdotV) {
-        if (smoothness <= 0.8) {
+        if (smoothness <= ABZA_SHARED_SMOOTHNESS) {
             return true;
         }
         vec3 weight = F_AdobeF82(abs(f0), f82, NdotV) * strength;

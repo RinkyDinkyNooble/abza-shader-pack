@@ -141,11 +141,16 @@ vec3 temporalAntiAliasing(vec2 coord, ivec2 texel, vec2 velocity, vec3 currentCo
         vec3 previousColor = RGB_YCoCg(catmullRomFilter(reprojectCoord) * 0.1);
         currentColor = RGB_YCoCg(currentColor * 0.1);
 
-        #if TAA_STYLE == 0
+        #if TAA_STYLE != 1
             vec3 avgColor;
             vec3 variance;
             resolverAABB(texel, avgColor, variance, 2.0, currentColor);
-            previousColor = clipToEllipse(avgColor, variance, previousColor);
+            vec3 clippedColor = clipToEllipse(avgColor, variance, previousColor);
+            #if TAA_STYLE == 2
+                // A held thin light's history stays as it is (colortex5's z over 1.0; abza/temporal/ThinLights.glsl)
+                clippedColor = mix(clippedColor, previousColor, clamp(texelFetch(colortex5, texel, 0).z - 1.0, 0.0, 1.0));
+            #endif
+            previousColor = clippedColor;
         #else
             previousColor = abzaTaaClip(texel, currentColor, previousColor);
         #endif

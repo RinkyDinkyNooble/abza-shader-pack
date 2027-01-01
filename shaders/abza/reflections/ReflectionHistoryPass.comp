@@ -17,6 +17,10 @@ vec2 texcoord = vec2(0.0);
     #include "/libs/Atmosphere.glsl"
 #endif
 #include "/libs/GbufferData.glsl"
+#ifdef ABZA_LAMPS
+    #define ABZA_RA_LAMPS
+    #include "/abza/lighting/LampData.glsl"
+#endif
 #include "/abza/reflections/ReflectedSkyLight.glsl"
 #include "/abza/reflections/ReflectionAccumulation.glsl"
 #include "/abza/reflections/HandReflections.glsl"

@@ -34,6 +34,9 @@ vec4 abzaPixel = vec4(0.0);
 #define ABZA_NO_DERIVATIVES
 vec2 texcoord = vec2(0.0);
 
+// abza/lighting/Lamps.glsl: how much of a ray's light is the lamps'
+#define ABZA_LAMP_SHARE
+
 #define CLOUD_IN_REFLECTION
 // abza/sky/CompanionClouds.glsl: no texture units left for the mod's clouds here
 #define ABZA_NO_COMPANION_CLOUDS
@@ -41,6 +44,13 @@ vec2 texcoord = vec2(0.0);
 #include "/abza/sky/VolumetricSettings.glsl"
 #include "/settings/CloudSettings.glsl"
 #include "/settings/GlobalSettings.glsl"
+#ifdef ABZA_LAMPS
+    #define ABZA_RA_LAMPS
+    #ifdef COMPANION_REFLECTIONS
+        // (their rays walk the lattice)
+        #define ABZA_LAMP_MEADOW_LATTICE
+    #endif
+#endif
 
 #ifdef SHADOW_AND_SKY
     vec3 skyColorUp = vec3(0.0);
@@ -72,6 +82,7 @@ vec2 texcoord = vec2(0.0);
 #include "/abza/reflections/ReflectedSky.glsl"
 #include "/abza/reflections/ReflectionRate.glsl"
 #include "/abza/reflections/ReflectionRays.glsl"
+#include "/abza/reflections/FarReflections.glsl"
 #include "/abza/reflections/ReflectedSkyLight.glsl"
 #include "/abza/reflections/ReflectionAccumulation.glsl"
 #include "/abza/reflections/HandReflections.glsl"
@@ -215,10 +226,10 @@ bool abzaRaysKept(GbufferData gbufferData, bool translucent) {
 }
 
 // The noise (0 to 1) that shifts a ray's steps on screen and through fog. It changes each frame where the rays are averaged
-// over frames (kept) or the anti-aliasing blends many frames (TAA style Smooth); elsewhere a change from frame to frame would
+// over frames (kept) or the anti-aliasing blends many frames (TAA styles Smooth and Stable); elsewhere a change from frame to frame would
 // show as flicker, so each pixel keeps its own
 vec4 abzaStepNoise(bool kept) {
-    #if defined TAA && TAA_STYLE == 0
+    #if defined TAA && TAA_STYLE != 1
         return vec4(blueNoiseTemporal(texcoord), bayer64Temporal(abzaPixel.xy));
     #else
         if (kept) {
@@ -284,6 +295,13 @@ AbzaReflected abzaFollowRay(GbufferData gbufferData, vec3 viewPos, vec3 rayDir, 
     if (!ray.missed) {
         seen.blocks = distance(viewPos, abzaScreenRayPos(ray));
         seen.light = texelFetch(colortex3, ivec2(ray.at.xy * screenSize), 0).rgb;
+        #ifdef ABZA_LAMPS
+            if (abzaLampCount() > 0) {
+                // (what Deferred11 left there of the lamps' light on screen)
+                abzaLampsHere = vec3(imageLoad(abzaRL, abzaRAWritten(ivec2(ray.at.xy * screenSize))).r);
+                abzaCountLamps(seen.light);
+            }
+        #endif
     } else if (offscreen.hit) {
         seen.blocks = offscreen.light.w;
         seen.light = offscreen.light.rgb;
@@ -479,9 +497,11 @@ void main() {
 
             bool traces = strength > 1e-5;
             #if ROUGH_REFLECTION_RATE > 1
-                // Rough and faint reflections: only some tiles trace them each frame, in turn (abza/reflections/ReflectionRate.glsl)
-                if (traces && !translucent && !isHand && abzaSoftLightShare(gbufferData) < 1.0) {
-                    float NdotV = clamp(dot(-normalize(screenToViewPos(texcoord, solidDepth)), gbufferData.normal), 0.0, 1.0);
+                // Rough and faint reflections: only some tiles trace them each frame, in turn (abza/reflections/ReflectionRate.glsl),
+                // but on far surfaces (abza/reflections/FarReflections.glsl)
+                vec3 surfacePos = screenToViewPos(texcoord, solidDepth);
+                if (traces && !translucent && !isHand && length(surfacePos) < ABZA_FAR_REFLECTIONS && abzaSoftLightShare(gbufferData) < 1.0) {
+                    float NdotV = clamp(dot(-normalize(surfacePos), gbufferData.normal), 0.0, 1.0);
                     vec3 sharedF0 = mix(f0, gbufferData.albedo.rgb, gbufferData.metalness);
                     if (abzaReflectionLeftToTracer(texel, gbufferData, abzaReflectionShareable(gbufferData.smoothness, strength, sharedF0, f82, NdotV))) {
                         traces = false;
@@ -506,6 +526,11 @@ void main() {
             }
         }
         imageStore(abzaRA, abzaRARays(texel), reflectionColor);
+        #ifdef ABZA_LAMPS
+            if (abzaLampCount() > 0) {
+                imageStore(abzaRL, abzaRARays(texel), vec4(abzaLampShare * dot(reflectionColor.rgb, vec3(1.0 / 3.0))));
+            }
+        #endif
     #endif
 
     #ifdef NAN_DEBUG_VIEW

@@ -17,6 +17,8 @@
 //
 
 #extension GL_ARB_gpu_shader5 : enable
+#extension GL_ARB_shader_storage_buffer_object : enable
+#extension GL_ARB_shading_language_420pack : enable
 
 #include "/abza/debug/NanDebug.glsl"
 
@@ -36,6 +38,11 @@ in vec2 texcoord;
 #include "/libs/Atmosphere.glsl"
 #include "/libs/Cloud.glsl"
 #include "/libs/Shadow.glsl"
+#ifdef ABZA_LAMPS_SUN
+    #define ABZA_LAMPS_IN_AIR
+    #include "/abza/lighting/Lamps.glsl"
+    #include "/abza/lighting/BeamRain.glsl"
+#endif
 #ifdef ABZA_FOG_KEPT
     #define ABZA_WF_KEPT_MAP
     #include "/abza/sky/WorldFog.glsl"
@@ -78,6 +85,11 @@ void main() {
     #endif
 
     float lightData = 0.5 + sunlightStrength * 0.5;
+    #ifdef ABZA_LAMPS_SUN
+        if (abzaBeamsShine()) {
+            lightData = abzaPackRainLight(sunlightStrength, worldPos);
+        }
+    #endif
 
     gbufferData4 = vec4(0.0, 0.0, 0.0, (rainOrSnow * lightData) * 0.4 + 0.6);
 }

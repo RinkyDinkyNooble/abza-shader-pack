@@ -23,6 +23,8 @@
 #define FIX_HELD_SHADOW 1
 // The reflections on the hand and what it holds averaged over frames, at the hand's own place on screen
 #define FIX_HAND_KEPT 1
+// No sunlight through rock, where the shadow map lets some into caves
+#define FIX_CAVE_SUN 1
 
 // Tested here so Iris lists them as options
 #ifdef FIX_MOB_SHADE
@@ -40,6 +42,8 @@
 #ifdef FIX_HELD_SHADOW
 #endif
 #ifdef FIX_HAND_KEPT
+#endif
+#ifdef FIX_CAVE_SUN
 #endif
 
 #endif

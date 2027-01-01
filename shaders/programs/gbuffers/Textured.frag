@@ -55,6 +55,7 @@ noperspective in vec4 coordRange;
 #ifdef END_PORTAL
     // Block entities (gbuffers_block) take their block's material class: blockEntityId is the block state's id
     #include "/abza/materials/MaterialClass.glsl"
+    #include "/abza/materials/BlockIds.glsl"
 #endif
 #if defined ENTITIES && defined FIX_HIT_FLASH
     // The game's overlay: white for a creeper or TNT about to explode, red for a hurt mob; a is how far it covers
@@ -230,7 +231,7 @@ void abzaTexturedMaterial(inout GbufferData data, vec2 texcoord) {
         SPECULAR_FORMAT(data, specularData);
     #endif
     #ifdef END_PORTAL
-        abzaMaterialClass(data, blockEntityId, specularData);
+        abzaMaterialClass(data, abzaListedId(blockEntityId), specularData);
     #endif
     #ifdef ABZA_HELD_ITEM_CLASSES
         abzaHeldItemClass(data, specularData);

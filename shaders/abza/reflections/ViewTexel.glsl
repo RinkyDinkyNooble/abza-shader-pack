@@ -12,6 +12,7 @@
 #include "/abza/liquids/RainCover.glsl"
 #include "/abza/liquids/Fluids.glsl"
 #include "/abza/materials/TerrainRules.glsl"
+#include "/abza/materials/BlockIds.glsl"
 
 // Whether a texel's id field is water: a water block (the mod's far water too) or a water cauldron's water
 bool abzaCompanionIsWater(uint id) {
@@ -67,14 +68,15 @@ int abzaCompanionMaterial(int id, vec3 normal) {
 // A view texel's data: its surface's world-space normal, turned to face the ray as Terrain.frag turns surfaces drawn on
 // both sides (plants, panes) to the camera; its block light and sky light (0 to 1; the sky light raised to full where
 // the rain cover finds the column open, abzaOpenSkyLight); its id field (0 a block block.properties doesn't list, 1 to
-// 32767 a block's block.properties id + 1, the mod's far terrain included, from 0x8000 an entity); and its own light
-// (cube_data's a: a block's light level / 15, 1 on an entity's glowing layers)
+// 32767 a block's block.properties id + 1, the mod's far terrain included, from 0x8000 an entity); its own light (cube_data's a:
+// a block's light level / 15, 1 on an entity's glowing layers); and whether it is a plant for the lamps' shadows (abzaGroundPlant)
 struct AbzaViewTexel {
     vec3 normal;
     float blockLevel;
     float skyLevel;
     uint id;
     float ownLight;
+    bool groundPlant;
 };
 
 // A view texel from its data texel; surfacePos is its surface point relative to the camera, rayDir the direction the
@@ -88,6 +90,13 @@ AbzaViewTexel abzaViewTexel(vec4 rawData, vec3 surfacePos, vec3 rayDir) {
     texel.skyLevel = abzaOpenSkyLight(float(data.g & 255u) / 255.0, surfacePos, texel.normal);
     texel.id = data.b;
     texel.ownLight = rawData.a;
+    texel.groundPlant = false;
+    #ifdef ABZA_LAMPS_GROUND
+        if (data.b < 0x8000u) {
+            texel.groundPlant = abzaGroundPlant(int(data.b) - 1, normal);
+            texel.id = uint(abzaListedId(int(data.b) - 1) + 1);
+        }
+    #endif
     return texel;
 }
 

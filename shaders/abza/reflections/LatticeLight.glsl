@@ -47,10 +47,18 @@ vec3 abzaLatticeLit(vec3 hitPos, vec3 normal, vec3 worldDir, vec2 levels, uint h
     #ifdef COMPANION_MATERIALS
         AbzaMaterial material;
         if (abzaViewMaterial(int((hit >> 16) & 0xFFFu), albedo, material)) {
-            return abzaViewClassedLight(material, albedo, normal, worldDir, hitPos, levels.x, levels.y, ambientShade, directShade) + glow;
+            vec3 classed = abzaViewClassedLight(material, albedo, normal, worldDir, hitPos, levels.x, levels.y, false, ambientShade, directShade) + glow;
+            #ifdef ABZA_LAMPS
+                abzaCountLamps(classed);
+            #endif
+            return classed;
         }
     #endif
-    return albedo * abzaSurfaceLight(levels.x, levels.y, hitPos, normal, 0.0, ambientShade, directShade) + glow;
+    vec3 light = abzaSurfaceLight(levels.x, levels.y, hitPos, normal, 0.0, false, ambientShade, directShade);
+    #ifdef ABZA_LAMPS
+        abzaCountLamps(light + glow / max(albedo, vec3(0.05)));
+    #endif
+    return albedo * light + glow;
 }
 
 vec3 abzaLatticeLit(vec3 hitPos, vec3 normal, vec3 worldDir, uint front, uint hit, uint colours) {

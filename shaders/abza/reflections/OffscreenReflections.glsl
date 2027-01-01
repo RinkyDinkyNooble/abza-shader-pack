@@ -105,10 +105,11 @@ AbzaMirrorAnswer abzaMirrorFirst(vec3 viewPos, vec3 viewGeoNormal, vec3 viewRayD
         #endif
         // A plane the mirror view has just taken over fades in from the reflection without it, so a surface doesn't jump from
         // one to the other in a frame: what the view shows is laid over it, its open sky taken by a growing share of the pixels
+        // (all of them once it has faded in: the noise reaches 1)
         if (answer.result == 1 && fadeIn < 1.0) {
             answer.share = fadeIn;
             answer.result = -1;
-        } else if (noise >= fadeIn) {
+        } else if (fadeIn < 1.0 && noise >= fadeIn) {
             answer.result = -1;
         }
     #endif

@@ -1,0 +1,132 @@
+//
+//  ABZA Shader: keeps Shaders Companion's lamps in a storage buffer for the programs of this frame (deferred10; see
+//  abza/lighting/Lamps.glsl): the info texture, and the shadow map of each lamp there is, 4 x 4 texels an invocation; and works
+//  out over how many frames reflections may average the lamps' light, by how fast it moves
+//
+
+layout(local_size_x = 8, local_size_y = 8) in;
+const ivec3 workGroups = ivec3(32, 32, 4);
+
+#include "/settings/GlobalSettings.glsl"
+#include "/libs/Uniform.glsl"
+
+#ifdef ABZA_LAMPS
+    #include "/abza/lighting/LampData.glsl"
+
+    uniform sampler2D scLampsInfo;
+    uniform sampler2D scLampsShadow;
+    #ifdef ABZA_LAMPS_SUN
+        uniform usampler2D scLampsThrough;
+    #endif
+    #ifdef ABZA_LAMPS_GROUND
+        uniform sampler2D scLampsSolid;
+    #endif
+
+    // Two rows of two texels of a lamp's tile in maps, from corner on, into their two values of this map
+    void abzaKeepPairs(sampler2D maps, int map, ivec2 tile, ivec2 corner, vec2 size) {
+        uvec4 depths = uvec4(round(textureGather(maps, vec2(tile + corner + 1) / size, 0) * 65535.0));
+        int at = (map * ABZA_LAMP_MAP + corner.y) * (ABZA_LAMP_MAP / 2) + (corner.x >> 1);
+        abzaLampsDepth[at] = depths.w | depths.z << 16;
+        abzaLampsDepth[at + ABZA_LAMP_MAP / 2] = depths.x | depths.y << 16;
+    }
+
+    // An invocation's 4 x 4 texels
+    void abzaKeepTexels(sampler2D maps, int map, ivec2 tile, ivec2 corner) {
+        vec2 size = vec2(textureSize(maps, 0));
+        abzaKeepPairs(maps, map, tile, corner, size);
+        abzaKeepPairs(maps, map, tile, corner + ivec2(2, 0), size);
+        abzaKeepPairs(maps, map, tile, corner + ivec2(0, 2), size);
+        abzaKeepPairs(maps, map, tile, corner + ivec2(2, 2), size);
+    }
+
+    // How far a lamp's light moved since the frame before, as a share of its soft edge, or how much stronger or weaker it got.
+    // Rows: this frame's, and one of the frame before
+    float abzaLampChange(int now, int before) {
+        vec3 way = abzaLampsInfo[now + 1].xyz;
+        vec3 color = abzaLampsInfo[now + 2].rgb;
+        float soft = max(acos(clamp(abzaLampsInfo[now + 1].w, -1.0, 1.0)) - acos(clamp(abzaLampsInfo[now + 2].w, -1.0, 1.0)), 0.05);
+        // A step to the side moves the light on a wall 2.5 blocks away as much as this turn (radians); farther ones have highlights
+        // that move as fast
+        float turned = distance(way, abzaLampsInfo[before + 1].xyz) + distance(abzaLampsInfo[now].xyz + cameraMovement, abzaLampsInfo[before].xyz) / 2.5;
+        return turned / soft + distance(color, abzaLampsInfo[before + 2].rgb) / max(max(color.r, max(color.g, color.b)), 1e-3);
+    }
+
+    // The frames over which the lamps' light may be averaged now: one more than in the frame before, but no more than it takes the
+    // fastest to move by a third of its soft edge. A lamp that came or went starts them over
+    float abzaLampFrames(int count, int countBefore) {
+        float most = 0.0;
+        for (int i = 1; i <= ABZA_LAMPS_MOST; i++) {
+            float least = 1.0;
+            float leastBefore = 1.0;
+            for (int j = 1; j <= ABZA_LAMPS_MOST; j++) {
+                if (i <= count && j <= countBefore) {
+                    least = min(least, abzaLampChange(i * 5, ABZA_LAMPS_BEFORE + j * 5));
+                }
+                if (j <= count && i <= countBefore) {
+                    leastBefore = min(leastBefore, abzaLampChange(j * 5, ABZA_LAMPS_BEFORE + i * 5));
+                }
+            }
+            most = max(most, max(i <= count ? least : 0.0, i <= countBefore ? leastBefore : 0.0));
+        }
+        return min(abzaLampsInfo[ABZA_LAMPS_KEPT].x + 1.0, max(1.0 / (3.0 * max(most, 1e-4)), 1.0));
+    }
+#endif
+
+void main() {
+    #ifdef ABZA_LAMPS
+        // (Without the mod Oculus binds Minecraft's 16 x 16 missing texture under every name)
+        vec4 head = vec4(0.0);
+        if (textureSize(scLampsInfo, 0) == ivec2(5, 5)) {
+            head = texelFetch(scLampsInfo, ivec2(0), 0);
+        }
+        bool there = abzaLinked(head.xy, ABZA_SC_LAMPS_MAGIC, ABZA_SC_LAMPS_PROTOCOL) && head.w == float(ABZA_LAMP_MAP);
+        if (gl_GlobalInvocationID == uvec3(0u)) {
+            int countBefore = clamp(int(abzaLampsInfo[0].z), 0, ABZA_LAMPS_MOST);
+            int count = there ? min(int(head.z), ABZA_LAMPS_MOST) : 0;
+            if (count + countBefore > 0) {
+                for (int i = 0; i < ABZA_LAMPS_BEFORE; i++) {
+                    abzaLampsInfo[ABZA_LAMPS_BEFORE + i] = abzaLampsInfo[i];
+                }
+            }
+            for (int i = 0; i < ABZA_LAMPS_BEFORE; i++) {
+                abzaLampsInfo[i] = there ? texelFetch(scLampsInfo, ivec2(i % 5, i / 5), 0) : vec4(0.0);
+            }
+            #ifdef ABZA_LAMPS_GROUND
+                // (a texture of another size holds no maps)
+                abzaLampsInfo[1].z *= float(textureSize(scLampsSolid, 0) == textureSize(scLampsShadow, 0));
+            #endif
+            for (int row = 5; row < ABZA_LAMPS_BEFORE; row += 5) {
+                // A flash: it shines all round and says so
+                if (abzaLampsInfo[row + 1].w <= -1.0 && abzaLampsInfo[row + 3].x > 0.5) {
+                    abzaLampsInfo[row + 2].rgb *= MUZZLE_FLASH_LIGHT;
+                }
+            }
+            abzaLampsInfo[ABZA_LAMPS_KEPT] = vec4(count > 0 ? abzaLampFrames(count, countBefore) : 0.0, countBefore, 0.0, 0.0);
+        }
+        int lamp = int(gl_WorkGroupID.z);
+        if (!there || lamp >= int(head.z)) {
+            return;
+        }
+        int across = max(int(texelFetch(scLampsInfo, ivec2(1, 0), 0).x), 1);
+        ivec2 tile = ivec2(lamp % across, lamp / across) * ABZA_LAMP_MAP;
+        ivec2 corner = ivec2(gl_GlobalInvocationID.xy) * 4;
+        abzaKeepTexels(scLampsShadow, lamp, tile, corner);
+        #ifdef ABZA_LAMPS_GROUND
+            // The same without plants, for lamps that shine one way
+            if (texelFetch(scLampsInfo, ivec2(1, 0), 0).z > 0.5 && texelFetch(scLampsInfo, ivec2(1, lamp + 1), 0).w > -1.0) {
+                abzaKeepTexels(scLampsSolid, lamp + ABZA_LAMPS_MOST, tile, corner);
+            }
+        #endif
+        #ifdef ABZA_LAMPS_SUN
+            if (texelFetch(scLampsInfo, ivec2(1, 0), 0).y > 0.5) {
+                for (int i = 0; i < 16; i++) {
+                    ivec2 texel = corner + ivec2(i & 3, i >> 2);
+                    uvec4 through = texelFetch(scLampsThrough, tile + texel, 0);
+                    int at = ((lamp * ABZA_LAMP_MAP + texel.y) * ABZA_LAMP_MAP + texel.x) * 2;
+                    abzaLampsThrough[at] = through.x | through.y << 16;
+                    abzaLampsThrough[at + 1] = through.z | through.w << 16;
+                }
+            }
+        #endif
+    #endif
+}

@@ -42,8 +42,15 @@ flat in int material;
 #include "/abza/materials/MaterialClass.glsl"
 #include "/abza/materials/TerrainRules.glsl"
 #include "/abza/materials/GbufferSurface.glsl"
+#include "/abza/lighting/PlantSway.glsl"
 #define ABZA_LIQUID_SURFACES
 #include "/abza/liquids/Fluids.glsl"
+
+#ifdef ABZA_PLANT_SWAY
+    layout(location = 3) out vec4 entityCoordData;
+    in vec2 abzaSway;
+    flat in int abzaSwayKind;
+#endif
 
 #ifdef CAULDRON_WAVE
     #if WATER_TYPE == 0
@@ -218,9 +225,16 @@ void main() {
         clamp(rawData.lightmap * 500.0, 0.0, 1.0);
 
     packUpGbufferDataSolid(rawData, gbufferData0, gbufferData1, gbufferData2);
+    #ifdef ABZA_PLANT_SWAY
+        entityCoordData = vec4(0.0, 0.0, 0.0, abzaPackSway(abzaSwayKind, abzaSway));
+    #endif
 }
 
+#ifdef ABZA_PLANT_SWAY
+/* RENDERTARGETS: 0,1,2,11 */
+#else
 /* DRAWBUFFERS:012 */
+#endif
 
 #define ABZA_NAN_PASS 1
 #define ABZA_NAN_OUTPUTS abzaNanBad(gbufferData0) || abzaNanBad(gbufferData1) || abzaNanBad(gbufferData2)

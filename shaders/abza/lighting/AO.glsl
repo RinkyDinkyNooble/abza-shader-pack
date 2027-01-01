@@ -5,7 +5,8 @@
 // colortex10: crease occlusion from 0 to 1 (r) and the light entities take from surfaces the lattice shades
 // (g, abza/lighting/EntityShade.glsl), blended over frames like the visibility bitmask (Deferred0 reprojects them,
 // Deferred12 updates them); this frame's slice of that light alone (b), from Deferred0 for Deferred12; a is 0
-// colortex11: entity coordinates of this frame (abzaEntityCoord in Textured.frag), 0 off entities
+// colortex11: entity coordinates of this frame (abzaEntityCoord in Textured.frag), 0 off entities but for a, which holds how far
+// the wind moves a plant and what a plant is (abza/lighting/PlantSway.glsl)
 // colortex12: colortex11's xy of the last frame (Deferred0)
 
 /*

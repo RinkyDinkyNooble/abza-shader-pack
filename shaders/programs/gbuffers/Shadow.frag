@@ -33,6 +33,11 @@ flat in float abzaOwnModel;
 
 const int shadowMapResolution = 2048; // [64 128 256 512 1024 2048 4096 8192 16384]
 const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
+#ifdef ABZA_LAMPS_SUN
+    flat in float abzaBeam;
+    // As Shadow.vert has it
+    const float abzaBeamResolution = min(realShadowMapResolution, 2048.0);
+#endif
 
 float waterCaustic(vec3 mcPos, vec3 lightDir) {
 
@@ -75,7 +80,7 @@ vec3 shadowCoordToWorldPos(vec3 shadowCoord) {
 }
 
 void main() {
-    #if defined SHADOW_AND_SKY || defined END_FLASH
+    #if defined SHADOW_AND_SKY || defined END_FLASH || defined ABZA_LAMPS_SUN
         vec4 albedo = textureLod(gtexture, texcoord, 0.0);
         albedo *= color;
         #ifdef COLORWHEEL
@@ -86,24 +91,38 @@ void main() {
             albedo.rgb = mix(albedo.rgb, overlayColor.rgb, overlayColor.a);
         #endif
 
-        vec2 centerTexelOffset = gl_FragCoord.st - realShadowMapResolution * 0.75 - shadowOffset;
-        if (any(greaterThan(abs(centerTexelOffset), vec2(realShadowMapResolution * 0.25))) || fwidth(shadowOffset.x) > 0.0 || albedo.w < max(0.01, alphaTestRef)) discard;
+        #ifdef ABZA_LAMPS_SUN
+            // (seen in perspective, what is the same at all corners differs by the rounding)
+            float mapResolution = mix(realShadowMapResolution, abzaBeamResolution, abzaBeam);
+            float mixedQuarters = abzaBeam * 0.01;
+        #else
+            const float mapResolution = realShadowMapResolution;
+            const float mixedQuarters = 0.0;
+        #endif
+        vec2 centerTexelOffset = gl_FragCoord.st - mapResolution * 0.75 - shadowOffset;
+        if (any(greaterThan(abs(centerTexelOffset), vec2(mapResolution * 0.25))) || fwidth(shadowOffset.x) > mixedQuarters || albedo.w < max(0.01, alphaTestRef)) discard;
 
-        if (shadowOffset.y < -0.5) {
+        #if defined ABZA_LAMPS_SUN && defined ABZA_LAMPS_GROUND
+            // A plant in a beam's map, whose quarter is both left and below: drawn as what is solid
+            bool groundPlant = max(shadowOffset.x, shadowOffset.y) < -0.5;
+        #else
+            const bool groundPlant = false;
+        #endif
+        if (shadowOffset.y < -0.5 && !groundPlant) {
             vec3 mcPos = color.xyz + cameraPosition;
             mcPos.y += 128.0;
             float floorMcHeight = floor(mcPos.y / 2.0);
             float caustic = waterCaustic(mcPos, shadowDirection);
             albedo = vec4(sqrt(caustic * color.a), mcPos.y * 0.5 - floorMcHeight, 1.0 - floorMcHeight / 255.0, 0.5);
         }
-        if (shadowOffset.x < -0.5) {
+        if (shadowOffset.x < -0.5 && !groundPlant) {
             albedo.rgb = pow(
                 albedo.rgb * (1.0 - 0.5 * pow2(albedo.w)),
                 vec3(sqrt(albedo.w * 2.2 * 2.2 * 1.5))
             );
             albedo = vec4(sqrt(albedo.rgb), 1.0);
         }
-        if (max(-shadowOffset.x, -shadowOffset.y) < 0.5) {
+        if (max(-shadowOffset.x, -shadowOffset.y) < 0.5 || groundPlant) {
             // What casts a solid shadow: the local player's own model is black, all else white (abzaOwnModelAt)
             albedo = vec4(vec3(1.0 - abzaOwnModel), 1.0);
         }
@@ -114,6 +133,9 @@ void main() {
             float pixelDistanceToFace = distortFixValue - dot(pixelWorldPos, worldNormal);
             float NdotL = dot(worldNormal, shadowDirection);
             float offsetLength = signMul(pixelDistanceToFace / max(1e-5, abs(NdotL)), NdotL);
+            #ifdef ABZA_LAMPS_SUN
+                offsetLength *= 1.0 - abzaBeam;
+            #endif
             gl_FragDepth = gl_FragCoord.z + offsetLength * shadowProjection[2].z * 0.1;
         #endif
         shadowColor0 = albedo;

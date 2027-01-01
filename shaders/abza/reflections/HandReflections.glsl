@@ -127,14 +127,6 @@ float abzaHandDepth(float data) {
     #define ABZA_RA_HAND_LAG 0.2
     #define ABZA_RA_HAND_CHANGED_RAYS 4.0
 
-    // The last frame's jitter, in screen coordinates (as Deferred0 has it)
-    #if SR_ENABLE && SR_ALGO_SUPPORTS_JITTER
-        uniform vec2 SRPreviousJitterOffset;
-        vec2 prevTaaOffset = SRPreviousJitterOffset * texelSize * vec2(1.0, -1.0);
-    #else
-        uniform vec2 prevTaaOffset;
-    #endif
-
     // Whether the previous frame's texel with abzaRB's info shows the hand at this distance along the view, facing the same way
     // in view space, with about this smoothness
     bool abzaRASameHand(vec4 info, float viewDistance, vec3 viewNormal, float smoothness) {

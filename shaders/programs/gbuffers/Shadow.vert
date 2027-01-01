@@ -55,18 +55,67 @@ uniform int entityId;
 #define ABZA_WSR_WRITE
 #include "/abza/reflections/Voxels.glsl"
 #include "/abza/reflections/PlayerModel.glsl"
+#include "/abza/materials/BlockIds.glsl"
+
+#if defined IS_IRIS && !defined COLORWHEEL
+    // Text in the air (name tags, their background, the icons beside them) casts no shadow. Iris makes several programs of
+    // this file: in those for text and for entities it puts an int from the vertices in place of currentRenderedItemId, and
+    // in those for entities, armour and items it gives main a vec4 overlayColor. The types of the two names tell them apart
+    #define ABZA_TEXT_TEST
+    const float currentRenderedItemId = 0.0;
+    const bool overlayColor = false;
+
+    bool abzaIsText(int itemId, bool overlay) {
+        return true;
+    }
+
+    bool abzaIsText(int itemId, vec4 overlay) {
+        return false;
+    }
+
+    bool abzaIsText(float itemId, bool overlay) {
+        return false;
+    }
+#endif
 
 const int shadowMapResolution = 2048; // [64 128 256 512 1024 2048 4096 8192 16384]
 const float realShadowMapResolution = shadowMapResolution * MC_SHADOW_QUALITY;
+#ifdef ABZA_LAMPS_SUN
+    // The mod draws a beam into the corner of a large shadow map: a quarter has no more texels than the beam's own map
+    const float abzaBeamResolution = min(realShadowMapResolution, 2048.0);
+#endif
+
+#ifdef ABZA_LAMPS_SUN
+    // 1 while the map of a flashlight's beam is drawn, 0 in the sun's
+    flat out float abzaBeam;
+
+    // Shaders Companion draws the beams of flashlights in the sun's shadow step, with a perspective (its API.md, "Lamps"). The
+    // projection alone tells them apart: shadowModelView and all other uniforms hold the sun's throughout
+    #define ABZA_BEAM_PASS (gl_ProjectionMatrix[2][3] < -0.5)
+    // What isn't a block casts no shadow from nearer to the lamp than this (blocks): its holder's hand, the gun beside it. The mod
+    // turns the clip distance on for them
+    #define ABZA_BEAM_NEAR 0.8
+#else
+    #define ABZA_BEAM_PASS false
+#endif
 
 void main() {
+    #ifdef ABZA_LAMPS_SUN
+        abzaBeam = float(ABZA_BEAM_PASS);
+        gl_ClipDistance[0] = 1.0;
+    #endif
+    float blockId = abzaListedId(mc_Entity.x);
     #ifdef ABZA_WSR
-        abzaVoxelize(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st, mc_midTexCoord.st, int(mc_Entity.x));
+        if (!ABZA_BEAM_PASS) {
+            abzaVoxelize(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st, mc_midTexCoord.st, int(blockId));
+        }
     #endif
     #ifdef ABZA_WSR_PLAYER
-        abzaCapturePlayer(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st);
+        if (!ABZA_BEAM_PASS) {
+            abzaCapturePlayer(gl_Vertex.xyz, (gl_TextureMatrix[0] * gl_MultiTexCoord0).st);
+        }
     #endif
-    #if defined SHADOW_AND_SKY || defined END_FLASH
+    #if defined SHADOW_AND_SKY || defined END_FLASH || defined ABZA_LAMPS_SUN
         color = gl_Color;
         worldNormal = normalize(mat3(shadowModelViewInverse) * gl_NormalMatrix * gl_Normal);
         texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).st;
@@ -92,13 +141,21 @@ void main() {
         vec3 worldPos = mat3(shadowModelViewInverse) * viewPos.xyz + shadowModelViewInverse[3].xyz;
         distortFixValue = dot(worldPos, worldNormal);
         abzaOwnModel = float(entityId == ABZA_PLAYER_ID && dot(worldPos, worldPos) < 6.25);
+        #ifdef ABZA_LAMPS_SUN
+            if (ABZA_BEAM_PASS) {
+                // Blocks come relative to the camera. The camera's place as the lamp sees it is in the projection's last column
+                worldPos = gl_Vertex.xyz;
+                vec3 fromCamera = viewPos.xyz - gl_ProjectionMatrix[3].xyw;
+                abzaOwnModel = float(entityId == ABZA_PLAYER_ID && dot(fromCamera, fromCamera) < 6.25);
+            }
+        #endif
 
         #ifdef PLANT_WAVE
-            int material = int(mc_Entity.x);
+            int material = int(blockId);
             if (material == 8198) {
                 material = 16896;
             }
-            if (abs(mc_Entity.x - 8206.5) < 1.0) {
+            if (abs(blockId - 8206.5) < 1.0) {
                 material = int(abs(max(abs(gl_Normal.x), abs(gl_Normal.z)) - 0.5) < 0.4) * (18432 + (material - 8206) * 1024);
             }
             if (material == 8209) {
@@ -125,24 +182,67 @@ void main() {
                 }
                 else if ((commonWave & 0x0600) == 0x0200) {
                     vec3 waveOffset = waveNoise.x * vec3(0.1 , 0.04, 0.07) + waveNoise.y * vec3(0.02, 0.01, 0.02);
-                    waveOffset *= clamp(1.0 - abs(gl_Normal) * float(mc_Entity.x == 8210), 0.0, 1.0);
+                    waveOffset *= clamp(1.0 - abs(gl_Normal) * float(blockId == 8210), 0.0, 1.0);
                     worldPos -= waveOffset;
                 }
             }
+            #ifdef ABZA_LAMPS_SUN
+                if (ABZA_BEAM_PASS) {
+                    if (commonWave > 16384) {
+                        viewPos.xyz = (gl_ModelViewMatrix * vec4(worldPos, 1.0)).xyz;
+                    }
+                }
+                else
+            #endif
             viewPos.xyz = mat3(shadowModelView) * worldPos + shadowModelView[3].xyz;
         #endif
 
         shadowOffset = vec2(0.0, 0.0);
-        bool isWater = mc_Entity.x == 8192 || (mc_Entity.x == 8194 && gl_Color.b - gl_Color.r > 0.1);
+        bool isWater = blockId == 8192 || (blockId == 8194 && gl_Color.b - gl_Color.r > 0.1);
         if (isWater) {
             color.rgb = worldPos;
-            color.a = 0.98 - pow(1.0 - clamp(abs(dot(shadowModelViewInverse[2].xyz, worldNormal)), 0.0, 1.0), 5.0) * 0.98;
+            float lightDotNormal = dot(shadowModelViewInverse[2].xyz, worldNormal);
+            #ifdef ABZA_LAMPS_SUN
+                if (ABZA_BEAM_PASS) {
+                    lightDotNormal = dot(normalize(viewPos.xyz), normalize(gl_NormalMatrix * gl_Normal));
+                }
+            #endif
+            color.a = 0.98 - pow(1.0 - clamp(abs(lightDotNormal), 0.0, 1.0), 5.0) * 0.98;
         }
         float isWaterF = float(isWater);
         shadowOffset.y = -isWaterF;
         float isTransparent = float(abs(textureLod(gtexture, mc_midTexCoord.st + 1e-6, 0.0).w - 0.5) + 1e-4 < 0.49) * (1.0 - isWaterF);
         shadowOffset.x = -isTransparent;
+        #if defined ABZA_LAMPS_SUN && defined ABZA_LAMPS_GROUND && !defined COLORWHEEL
+            // In a beam's map plants have the fourth quarter, left and below (none are among what Colorwheel draws)
+            if (ABZA_BEAM_PASS && abzaGroundPlant(int(mc_Entity.x), gl_Normal)) {
+                shadowOffset = vec2(-1.0);
+            }
+        #endif
 
+        #ifdef ABZA_LAMPS_SUN
+            if (ABZA_BEAM_PASS) {
+                // As the sun's, in the same quarters, but without the distortion: a beam's texels are finest near the lamp anyway
+                gl_Position = vec4(
+                    gl_ProjectionMatrix[0][0] * viewPos.x, gl_ProjectionMatrix[1][1] * viewPos.y, gl_ProjectionMatrix[2][2] * viewPos.z + gl_ProjectionMatrix[3][2], -viewPos.z
+                );
+                gl_Position.xy = gl_Position.xy * 0.5 + (0.5 + shadowOffset) * gl_Position.w;
+                gl_Position.z += 1e+6 * clamp(abs(texcoord.y - 0.5) - 2.0, 0.0, 1.0);
+                gl_ClipDistance[0] = gl_Position.w - ABZA_BEAM_NEAR;
+                shadowOffset *= 0.5 * abzaBeamResolution;
+                #ifdef ABZA_TEXT_TEST
+                    if (abzaIsText(currentRenderedItemId, overlayColor)) {
+                        gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
+                    }
+                #endif
+                return;
+            }
+        #endif
+        #if !(defined SHADOW_AND_SKY || defined END_FLASH)
+            // No sun
+            gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
+            return;
+        #endif
         gl_Position = gl_ProjectionMatrix * viewPos;
         float clipLengthInv = inversesqrt(max(dot(gl_Position.xy, gl_Position.xy), 1e-20));
         float shadowDistortion = log2(distortionStrength / clipLengthInv + 1.0) / log2(distortionStrength + 1.0) * 0.5;
@@ -162,5 +262,10 @@ void main() {
     #endif
     #if defined ABZA_WSR_PLAYER && ABZA_DIRECT_LIGHT == 0
         gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
+    #endif
+    #ifdef ABZA_TEXT_TEST
+        if (abzaIsText(currentRenderedItemId, overlayColor)) {
+            gl_Position = vec4(1.1, 1.1, 1.1, 1.0);
+        }
     #endif
 }

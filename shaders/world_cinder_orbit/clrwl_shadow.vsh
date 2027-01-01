@@ -3,6 +3,7 @@
 #define ABZA_WORLD
 #define ABZA_WORLD_CINDER_ORBIT
 
+#define COLORWHEEL
 #define SHADOW_AND_SKY
 
 #include "/programs/gbuffers/Shadow.vert"

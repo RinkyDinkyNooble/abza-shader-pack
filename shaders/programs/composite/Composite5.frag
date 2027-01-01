@@ -47,14 +47,18 @@ in vec2 texcoord;
 #include "/abza/reflections/MetalTint.glsl"
 #include "/abza/lighting/NightLight.glsl"
 #include "/abza/lighting/Sheen.glsl"
+#define ABZA_BEAM_SURFACES
+#include "/abza/lighting/Lamps.glsl"
 #include "/libs/Shadow.glsl"
 #ifdef ABZA_FAR_TERRAIN
     #include "/abza/far/FarShadow.glsl"
 #endif
-#include "/abza/liquids/WaterBehind.glsl"
-
 #include "/abza/sky/AirFog.glsl"
+#define ABZA_SKY_REFLECTION_FOG
+#include "/abza/liquids/WaterBehind.glsl"
 #include "/abza/sky/VolumetricLight.glsl"
+#include "/abza/sky/BeamAir.glsl"
+#include "/abza/lighting/BeamRain.glsl"
 
 #ifdef THE_END
     #include "/libs/Galaxy.glsl"
@@ -294,6 +298,13 @@ vec3 abzaThroughFront(AbzaFront front, AbzaBehind behind, vec3 viewPos, float fr
     color *= mix(vec3(1.0), abzaFrontTint(front, f0), vec3(beforeClouds));
     color += abzaFrontGlow(front);
     color += abzaFrontSunlight(front, f0, frontDepth > 1.0);
+    #ifdef ABZA_LAMPS
+        color += abzaLampFrontLight(
+            AbzaMaterial(front.data.smoothness, front.data.metalness, f0, vec3(1.0)),
+            (1.0 - front.data.metalness) * front.data.albedo.rgb * (front.data.albedo.w * float(front.isParticle)), front.isParticle,
+            front.data.porosity, front.pos, mat3(gbufferModelViewInverse) * front.data.geoNormal, front.normal, front.dir, front.data.materialID
+        );
+    #endif
     return color;
 }
 
@@ -324,8 +335,14 @@ vec3 abzaFallingRain(vec3 color, float streak) {
         float lit = abs(streak);
         if (lit > 0.3) {
             float sunlightStrength = 2.0 * lit - 1.0;
+            vec3 beamLight = vec3(0.0);
+            #ifdef ABZA_LAMPS_SUN
+                if (abzaBeamsShine()) {
+                    sunlightStrength = abzaUnpackRainLight(lit, beamLight);
+                }
+            #endif
             float rainSunlight = (1.0 - (1.0 - exp2(-RF_DENSITY * 4.0)) * weatherStrength) * 9.5 * SUNLIGHT_BRIGHTNESS;
-            vec3 weatherLight = sunlightStrength * rainSunlight * sunColor + skyColorUp * abzaSkyFillWeather(weatherStrength);
+            vec3 weatherLight = sunlightStrength * rainSunlight * sunColor + skyColorUp * abzaSkyFillWeather(weatherStrength) + beamLight;
             float weatherBlendWeight = clamp(streak * 1e+10, 0.0, 1.0) * 0.95 + 0.05;
             color = mix(color, weatherLight, weatherBlendWeight);
         }
@@ -401,6 +418,12 @@ void main() {
         if (eyeMedium < ABZA_MEDIUM_LIQUID) {
             AbzaMarchRay ray = abzaMarchRay(texel, eyeDir, frontBlocks, frontIsSky, gbufferData.lightmap.y, clouds);
             color = abzaMarchedLight(color, ray, frontViewPos / frontBlocks);
+        }
+    #endif
+    #ifdef ABZA_LAMPS_SUN
+        if (isEyeInWater <= 1 && abzaLampCount() > 0) {
+            float beamBlocks = isEyeInWater == 1 ? min(fogBlocks, abzaEyeWaterReach(texel)) : fogBlocks;
+            color += abzaBeamsInAir(eyeDir, beamBlocks, frontIsSky ? 1.0 : gbufferData.lightmap.y, blueNoiseTemporal(texcoord).xy);
         }
     #endif
     color = abzaFallingRain(color, reflectionData.w * 2.5 - 1.5);

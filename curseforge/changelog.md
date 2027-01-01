@@ -1,5 +1,34 @@
 # Changelog
 
+## 4.6.0-beta (2027-01-01)
+
+Flashlights, gun lights and muzzle flashes need Shaders Companion 4.6.0-beta. There was no 4.4.0 or 4.5.0.
+
+- **Shadow-Casting Flashlights**: flashlights and gun lights shine a beam, with shadows from blocks, mobs and plants, on water and metal and in reflections. On in every preset of the mod's copy.
+- **Sun-Style Flashlights**: the beams are lit by the sun's own code: soft shadows that sway with the plants, coloured light through stained glass and water, and beams that show in fog, rain and snow. It costs some FPS while a light shines. On in High, Ultra and Max; off, a simpler light takes its place.
+- **Ground-Cast Plant Shadows** (off by default): in a flashlight, the shadows of grass, flowers and crops fall on the ground, walls and mobs, but not on the plants behind.
+- **Muzzle Flash Lighting**: gunshots of TaCZ light up what is around them, with shadows. The option sets how brightly; 0 turns it off.
+- **A new anti-aliasing style, Stable**, is the default. Thin lights no longer flicker while you walk or turn, and glints on water stay calm in a turn. Smooth and Sharp are still there under "TAA style".
+- Glossy reflections of far lamps no longer swell and fade while you stand still.
+
+If you play on Low or Medium in the mod's copy, choose your preset once more after the update, or Sun-Style Flashlights stays on.
+
+Fixed:
+- Water behind glass no longer glows red in rain.
+- Sunlight no longer shines through rock into caves.
+- Mirrors no longer show fine dots with TAA style Sharp or with anti-aliasing off.
+- Name tags cast no shadow.
+
+Known in this beta:
+- In your own hand the light shines along your line of sight, so a shadow stands right behind what casts it and can look like a dark copy of it, most of all in grass. Ground-Cast Plant Shadows takes it off the grass, but then light goes through dense grass onto plants far behind it.
+- Muzzle flashes don't show in fog, and neither do beams with Sun-Style Flashlights off.
+- Reflections of what is off screen, and light shafts, can still let a little sun through rock.
+- Water and glass seen in a mirror can still glow red in rain.
+- When a far lamp goes out, its reflection on far surfaces takes about a second to fade.
+- Glossy reflections still leave a faint trail while you walk.
+
+Tell us what you think of the flashlights' shadows in grass, and whether Ground-Cast Plant Shadows looks better to you on or off.
+
 ## 4.3.0-beta (2026-12-28)
 
 - **Real-Time Mirrors on furniture** (needs Shaders Companion 4.3.0-beta): the mirrors of Modern Furniture Forked show you and the room as sharply as water and glass do. Planar Mirrors and the Auto-PBR Material Engine both have to be on, as they are in the mod's Max preset.

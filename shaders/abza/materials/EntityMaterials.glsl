@@ -13,8 +13,8 @@
 #include "/abza/materials/HeldItems.glsl"
 
 void abzaEntityClass(inout GbufferData data, vec4 specularData) {
-    if (currentRenderedItemId > 0) {
-        abzaItemClass(data, specularData, currentRenderedItemId);
+    if (abzaDrawnItem() > 0) {
+        abzaItemClass(data, specularData, abzaDrawnItem());
         return;
     }
     vec3 values;

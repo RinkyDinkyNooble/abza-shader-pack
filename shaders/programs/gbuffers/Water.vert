@@ -33,6 +33,7 @@ flat out int materialID;
 #include "/settings/GlobalSettings.glsl"
 #include "/libs/Uniform.glsl"
 #include "/libs/PhysicsOcean.glsl"
+#include "/abza/materials/BlockIds.glsl"
 
 #if defined PHYSICS_OCEAN && !defined PHYSICS_OCEAN_V3
     #ifdef PHYSICS_OCEAN_V2
@@ -75,11 +76,12 @@ void main() {
         texlmcoord.pq = clamp(gl_MultiTexCoord1.st / 232.0 - 8.0 / 232.0, 0.0, 1.0);
     #endif
 
-    materialID = int(mc_Entity.x);
+    float blockId = abzaListedId(mc_Entity.x);
+    materialID = int(blockId);
     #ifdef MOD_WATER_DETECTION
         // Ambient occlusion scales all channels equally, so only a tint colour differs between them
         vec3 vertexTint = gl_Color.rgb;
-        if (max(vertexTint.r, max(vertexTint.g, vertexTint.b)) - min(vertexTint.r, min(vertexTint.g, vertexTint.b)) > 0.002 && mc_Entity.x < -0.5) {
+        if (max(vertexTint.r, max(vertexTint.g, vertexTint.b)) - min(vertexTint.r, min(vertexTint.g, vertexTint.b)) > 0.002 && blockId < -0.5) {
             materialID = 8192;
         }
     #endif

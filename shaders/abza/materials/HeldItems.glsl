@@ -13,8 +13,14 @@
 #define ABZA_HELD_ITEMS_GLSL
 
 #include "/abza/materials/MaterialClass.glsl"
+#include "/abza/materials/BlockIds.glsl"
 
 uniform int currentRenderedItemId;
+
+// The id of the item drawn: a block's comes from block.properties
+int abzaDrawnItem() {
+    return abzaListedId(currentRenderedItemId);
+}
 
 // Whether an sRGB texel is one of the vanilla stick's four colours
 bool abzaHeldStickTexel(vec3 albedo) {
@@ -45,7 +51,7 @@ void abzaItemLook(inout vec3 values) {
     #endif
 }
 
-// An item's texel takes the class of the item drawn (itemId: currentRenderedItemId), unless the resource pack has a PBR
+// An item's texel takes the class of the item drawn (itemId: abzaDrawnItem), unless the resource pack has a PBR
 // map of its own
 void abzaItemClass(inout GbufferData data, vec4 specularData, int itemId) {
     int materialClass = abzaMaterialClassOf(itemId);
@@ -70,7 +76,7 @@ void abzaItemClass(inout GbufferData data, vec4 specularData, int itemId) {
 
 // A held item's texel takes its item's class
 void abzaHeldItemClass(inout GbufferData data, vec4 specularData) {
-    abzaItemClass(data, specularData, currentRenderedItemId);
+    abzaItemClass(data, specularData, abzaDrawnItem());
 }
 
 #endif

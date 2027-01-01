@@ -3,6 +3,8 @@
 //  sun's or the moon's, or the End flash's. Needs libs/Shadow.glsl, abza/lighting/Sheen.glsl and Deferred11's shadow filter
 //
 
+#include "/abza/lighting/RockShadow.glsl"
+
 struct AbzaLitSurface {
     AbzaMaterial material;
     // Linear
@@ -71,6 +73,13 @@ vec3 abzaDirectLight(AbzaLitSurface surface, vec3 lightDir, float visibility, bo
                 surface.worldPos, surface.worldGeoNormal, NdotL, material.smoothness, surface.porosity, surface.skyLevel, weather, noise.y,
                 lightBefore, subsurfaceBefore, light, subsurfaceScattering
             );
+        #endif
+        #ifdef ABZA_ROCK_SHADOW
+            if (any(greaterThan(light + subsurfaceScattering, vec3(0.0)))) {
+                float throughRock = abzaRockShadow(surface.worldPos + surface.worldGeoNormal * 0.05, surface.skyLevel);
+                light *= throughRock;
+                subsurfaceScattering *= throughRock;
+            }
         #endif
         return light + subsurfaceScattering * abzaPlantGlow(surface.viewDir, lightDir);
     #else

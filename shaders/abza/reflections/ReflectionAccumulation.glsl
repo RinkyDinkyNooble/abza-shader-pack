@@ -2,13 +2,15 @@
 //  ABZA Shader: rough reflections averaged over frames. Each frame a pixel traces one reflection ray (Composite0), or none, when
 //  its tile waits its turn (abza/reflections/ReflectionRate.glsl); the average of the rays of the frames before is taken from where
 //  the reflection was seen in the previous frame and averaged with it (ReflectionHistoryPass.comp), so the filter (Composite1 to 3)
-//  blurs the average of up to 16 rays instead of one. The reflection is followed as an image seen through the surface, at the
+//  blurs the average of up to 16 rays instead of one, and of up to 128 on far surfaces at rest (abza/reflections/FarReflections.glsl). The reflection is followed as an image seen through the surface, at the
 //  reflection depth behind it (the way a mirror image moves as the view moves), over pixels checked to lie in the surface's plane
 //  with about its smoothness. Smoother surfaces keep fewer frames, mirror-like ones none. While the camera moves, a surface
 //  keeps only as many frames as its image takes to slide three tenths of its own blur against the surface (with every pixel tracing): the kept light lies
 //  at one depth, the mean of what the rays met, so a lamp close by and the wall far behind it slide apart, and light kept
 //  longer stays behind as a trail. Always on with reflections. The hand keeps its light in the same images by rules of
 //  its own (abza/reflections/HandReflections.glsl).
+//  Lamps (abza/lighting/Lamps.glsl) swing faster than any of that: how much of each pixel's light is theirs is kept beside it, and
+//  that part alone is averaged over as few frames as they move by a third of their soft edge in, and is gone when they are.
 //
 
 #ifndef ABZA_REFLECTION_ACCUMULATION_GLSL
@@ -18,6 +20,7 @@
     #include "/abza/temporal/History.glsl"
     #include "/abza/reflections/ReflectionPlaces.glsl"
     #include "/abza/reflections/ReflectionRate.glsl"
+    #include "/abza/reflections/FarReflections.glsl"
     #include "/abza/temporal/KeptTexels.glsl"
 
     // Images (shaders.properties; places: abza/reflections/ReflectionPlaces.glsl). abzaRA: the kept reflection (rgb, and the
@@ -26,8 +29,27 @@
     // direction (abzaRANormalCode).
     layout(rgba16f) uniform image2D abzaRA;
     layout(rgba16f) uniform image2D abzaRB;
+    #ifdef ABZA_RA_LAMPS
+        // (ABZA_RA_LAMPS: a program that has the lamps, the rays' and the one that keeps them.) The lamps' part of abzaRA's light, the
+        // mean of its colours, in the same places. Holds numbers only of frames with lamps
+        layout(r16f) uniform image2D abzaRL;
 
-    // Smoothness from which no history is kept, and the most rays kept on a rough surface
+        // Whether there are lamps in this frame, and whether there were in the one before
+        bool abzaRALampsNow() {
+            return abzaLampCount() > 0;
+        }
+
+        bool abzaRALampsBefore() {
+            return abzaLampsInfo[ABZA_LAMPS_KEPT].y > 0.0;
+        }
+
+        // The lamps' part of a light, by the mean of its colours
+        vec3 abzaRALampPart(vec3 light, float lamps) {
+            return light * clamp(lamps / max(dot(light, vec3(1.0 / 3.0)), 1e-7), 0.0, 1.0);
+        }
+    #endif
+
+    // Smoothness from which no history is kept, and the most rays kept on a rough surface (a far one: times ABZA_FAR_KEPT)
     #define ABZA_RA_SMOOTH_LIMIT 0.92
     #define ABZA_RA_MAX_RAYS 16.0
     // The share of its blur an image may slide against its surface over the frames kept
@@ -35,6 +57,14 @@
     // The same on surfaces with a normal map, where the filter finds few pixels alike and kept frames are all that smooths, and
     // where tiles take turns to trace, as 4.0.0-beta had it everywhere
     #define ABZA_RA_SLIDE_WIDE 2.0
+
+    // The last frame's jitter, in screen coordinates (as Deferred0 has it)
+    #if SR_ENABLE && SR_ALGO_SUPPORTS_JITTER
+        uniform vec2 SRPreviousJitterOffset;
+        vec2 prevTaaOffset = SRPreviousJitterOffset * texelSize * vec2(1.0, -1.0);
+    #else
+        uniform vec2 prevTaaOffset;
+    #endif
 
     bool abzaRAStored = false;
 
@@ -113,9 +143,12 @@
 
     // This frame's rays around a pixel that traced one (own, w the reflection depth), averaged: its own and those of the eight
     // pixels around it that show the same surface. The filter's samples lie pixels apart, so without this no two of them share
-    // a ray, and what a few frames keep while the camera moves is grain
-    vec4 abzaRaysAround(ivec2 texel, GbufferData data, vec4 own) {
+    // a ray, and what a few frames keep while the camera moves is grain. lamps: the lamps' part of the light (abzaRL), averaged alike
+    vec4 abzaRaysAround(ivec2 texel, GbufferData data, vec4 own, inout float lamps) {
         vec4 sum = own;
+        #ifdef ABZA_RA_LAMPS
+            bool lit = abzaRALampsNow();
+        #endif
         float count = 1.0;
         float roughness = pow2(1.0 - data.smoothness);
         for (int i = 0; i < 9; i++) {
@@ -130,8 +163,14 @@
             if (same && abzaHistorySound(ray)) {
                 sum += ray;
                 count += 1.0;
+                #ifdef ABZA_RA_LAMPS
+                    if (lit) {
+                        lamps += imageLoad(abzaRL, abzaRARays(other)).r;
+                    }
+                #endif
             }
         }
+        lamps /= count;
         return sum / count;
     }
 
@@ -145,8 +184,17 @@
         if (smoothness >= ABZA_RA_SMOOTH_LIMIT) {
             return;
         }
+        float lamps = 0.0;
+        float lampsBefore = 0.0;
+        #ifdef ABZA_RA_LAMPS
+            if (abzaRALampsNow()) {
+                lamps = traced ? imageLoad(abzaRL, abzaRARays(texel)).r : 0.0;
+                // (what the next frame reads where nothing was kept yet)
+                imageStore(abzaRL, abzaRAWritten(texel), vec4(0.0));
+            }
+        #endif
         if (current.w > 0.0) {
-            current = abzaRaysAround(texel, data, current);
+            current = abzaRaysAround(texel, data, current, lamps);
         }
 
         // The surface point and its plane in the previous frame's view
@@ -175,15 +223,37 @@
         float surfaceDistance = length(viewPos);
         vec3 imageCoord = abzaRAPrevCoord(viewPos * (1.0 + reflectionDepth / surfaceDistance));
         vec2 prevCoord = imageCoord.z < 0.0 ? imageCoord.xy : surfaceCoord.xy;
+        // How far the surface counts as a far one (abza/reflections/FarReflections.glsl). Those keep light long enough for the
+        // anti-aliasing's offsets, which the places above leave out, to carry it off: with them a pixel at rest finds its own
+        float farShare = depth < 1.0 && data.materialID != MAT_HAND ? abzaFarShare(surfaceDistance) : 0.0;
+        // How far the surface moved on screen, in pixels, and where the image was drawn in the previous frame
+        vec2 moved = surfaceCoord.xy - coord;
+        vec2 drawnCoord = prevCoord;
+        #ifdef TAA
+            drawnCoord += prevTaaOffset;
+            prevCoord += taaOffset * 0.5 * farShare;
+            moved += taaOffset * 0.5;
+        #endif
+        moved *= screenSize;
 
-        // The previous frame's four pixels around it, each kept only if it shows the same surface
-        vec2 prevPos = prevCoord * screenSize - 0.5;
-        ivec2 corner = ivec2(floor(prevPos));
-        vec2 blend = prevPos - vec2(corner);
+        // The previous frame's four pixels around it, each kept only if it shows the same surface. On far surfaces, where the
+        // pixel's own place showed another one (an edge, a bar thinner than the offsets), those around where it was drawn
         vec4 history = vec4(0.0);
         float rays = 0.0;
         float totalWeight = 0.0;
-        if (prevView.z < 0.0 && abzaRASeenAlike(worldPos)) {
+        float historyWeight = 0.0;
+        int places = prevView.z < 0.0 && abzaRASeenAlike(worldPos) ? (farShare > 0.0 ? 2 : 1) : 0;
+        for (int place = 0; place < places && totalWeight < 0.05; place++) {
+            vec2 prevPos = (place == 0 ? prevCoord : drawnCoord) * screenSize - 0.5;
+            ivec2 corner = ivec2(floor(prevPos));
+            vec2 blend = prevPos - vec2(corner);
+            history = vec4(0.0);
+            rays = 0.0;
+            totalWeight = 0.0;
+            historyWeight = 0.0;
+            #ifdef ABZA_RA_LAMPS
+                lampsBefore = 0.0;
+            #endif
             for (int i = 0; i < 4; i++) {
                 ivec2 offset = ivec2(i & 1, i >> 1);
                 ivec2 prevTexel = corner + offset;
@@ -195,7 +265,15 @@
                     continue;
                 }
                 float weight = abzaCornerWeight(blend, offset);
-                history += abzaRALoadReflection(prevTexel) * weight;
+                // (on far surfaces each by its rays too: a pixel new at an edge has one, which would count as all of its neighbour's)
+                float share = farShare > 0.0 ? weight * info.y : weight;
+                history += abzaRALoadReflection(prevTexel) * share;
+                #ifdef ABZA_RA_LAMPS
+                    if (abzaRALampsBefore()) {
+                        lampsBefore += imageLoad(abzaRL, abzaRARead(prevTexel)).r * share;
+                    }
+                #endif
+                historyWeight += share;
                 rays += info.y * weight;
                 totalWeight += weight;
             }
@@ -206,17 +284,36 @@
             // Nothing kept here: this frame's ray starts the history
             if (traced) {
                 abzaRAStore(texel, current, info);
+                #ifdef ABZA_RA_LAMPS
+                    if (abzaRALampsNow()) {
+                        imageStore(abzaRL, abzaRAWritten(texel), vec4(lamps));
+                    }
+                #endif
             }
             return;
         }
-        history /= totalWeight;
+        history /= historyWeight;
         rays /= totalWeight;
+        // The lamps' part of what was kept goes its own way: taken out here, and put back below as far as it still holds
+        vec3 lampLight = vec3(0.0);
+        #ifdef ABZA_RA_LAMPS
+            if (abzaRALampsBefore()) {
+                lampLight = abzaRALampPart(history.rgb, lampsBefore / historyWeight);
+                history.rgb -= lampLight;
+                lampLight *= float(abzaRALampsNow());
+            }
+        #endif
 
         if (traced) {
             // How many rays to keep: fewer on smoother surfaces, and while the camera moves as many as the frames in which the
             // image slides that share of the reflection's blur on screen (the GGX lobe's width seen at the image's depth)
             // against the surface, or half a pixel, which nobody sees
             float maxRays = mix(ABZA_RA_MAX_RAYS, 2.0, smoothstep(0.5, ABZA_RA_SMOOTH_LIMIT, smoothness));
+            // On far surfaces more (abza/reflections/FarReflections.glsl)
+            float farRays = maxRays;
+            if (farShare > 0.0) {
+                farRays *= abzaFarKept(farShare, smoothness, length(moved));
+            }
             if (imageCoord.z < 0.0 && surfaceCoord.z < 0.0) {
                 float slide = length((imageCoord.xy - surfaceCoord.xy) * screenSize);
                 float blur = pow2(1.0 - smoothness) * reflectionDepth / (surfaceDistance + reflectionDepth) * 0.5 * screenSize.y * screenEdge.y * gbufferProjection[1].y;
@@ -226,12 +323,30 @@
                     float share = dot(data.normal, data.geoNormal) > 0.9999 ? ABZA_RA_SLIDE : ABZA_RA_SLIDE_WIDE;
                 #endif
                 maxRays = min(maxRays, 1.0 + max(share * blur, 0.5) / max(slide, 1e-3));
+                farRays = min(farRays, 1.0 + max(ABZA_RA_SLIDE * blur, 0.5) / max(slide, 1e-3));
             }
+            maxRays = max(maxRays, farRays);
             rays = min(rays + 1.0, max(maxRays, 1.0));
+            #ifdef ABZA_RA_LAMPS
+                if (abzaRALampsNow()) {
+                    // (where tiles take turns to trace, a pixel has a ray in so many frames alone)
+                    float turns = farShare > 0.0 || smoothness > ABZA_SHARED_SMOOTHNESS ? 1.0 : float(ROUGH_REFLECTION_RATE);
+                    vec3 lampRay = abzaRALampPart(current.rgb, lamps);
+                    current.rgb -= lampRay;
+                    lampLight = mix(lampLight, lampRay, 1.0 / clamp(abzaLampsInfo[ABZA_LAMPS_KEPT].x / turns, 1.0, rays));
+                }
+            #endif
             history = vec4(mix(history.rgb, current.rgb, 1.0 / rays), current.w > 0.0 ? mix(history.w, current.w, 1.0 / rays) : history.w);
         }
         info.y = rays;
-        abzaRAStore(texel, history, info);
+        #ifdef ABZA_RA_LAMPS
+            if (abzaRALampsNow()) {
+                history.rgb += lampLight;
+                vec4 kept = vec4(dot(lampLight, vec3(1.0 / 3.0)));
+                imageStore(abzaRL, abzaRAWritten(texel), farShare > 0.0 ? abzaRoundedHalf(kept, texel) : kept);
+            }
+        #endif
+        abzaRAStore(texel, farShare > 0.0 ? abzaRoundedHalf(history, texel) : history, info);
     }
 #endif
 

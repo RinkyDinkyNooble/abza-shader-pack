@@ -25,6 +25,7 @@ layout(location = 0) out vec4 texBuffer14;
     const vec3 skyColorUp = vec3(0.0);
 #endif
 
+#define ABZA_LAMP_PLANT_LATTICE
 #include "/abza/reflections/Companion.glsl"
 #include "/abza/liquids/RainCover.glsl"
 // Steady ambient occlusion: the screen's occlusion and crease shading from the lattice, for surfaces in the views too
@@ -173,6 +174,12 @@ layout(location = 0) out vec4 texBuffer14;
             // Deferred12 shades Deferred11's direct light by a share of the crease shading (abzaCreaseDirect)
             color += abzaDirectLight(litSurface, shadowDirection, 1.0, underClouds, detailed, blueNoiseTemporal(gl_FragCoord.xy / screenSize).xy) *
                 abzaCreaseLight(crease, CREASE_SHADING_DIRECT);
+        #endif
+        #ifdef ABZA_LAMPS
+            color += abzaLampLight(
+                viewMaterial, albedo, worldPos, worldPos, normal, normal, rayDir, float(plant ? MAT_GRASS : MAT_DEFAULT), porosity,
+                viewTexel.groundPlant, detailed, blueNoiseTemporal(gl_FragCoord.xy / screenSize).xy
+            ) * abzaCreaseLight(crease, CREASE_SHADING_DIRECT);
         #endif
 
         // Deferred12's ambient light, and the reflection Composite0 would add (none on a rough surface)

@@ -33,14 +33,20 @@
 
     // A smooth surface (water f0 0.02, glass 0.04) with this normal at surfacePos, seen along worldDir: the sky it
     // reflects mixed over color (what the surface shows of itself and of what lies behind it) by its Fresnel weight,
-    // darkened under cover by its sky light
+    // darkened under cover by its sky light. With ABZA_SKY_REFLECTION_FOG (after abza/sky/AirFog.glsl) the fog of the air
+    // lies before that sky, as in the reflections of water nothing stands before (abzaReflectedFog)
     vec3 abzaSkyReflection(vec3 color, vec3 surfacePos, vec3 worldDir, vec3 normal, float f0, float skyLight, vec3 skyColor) {
         #if defined SHADOW_AND_SKY && ABZA_AIR == 1
             vec3 rayDir = reflect(worldDir, normal);
             rayDir.y = max(rayDir.y, 0.01);
             rayDir = normalize(rayDir);
             float reflectance = fresnel(clamp(dot(-worldDir, normal), 0.0, 1.0), vec3(f0)).x * skyLight * skyLight;
-            color = mix(color, abzaSkyColor(surfacePos, rayDir, skyColor), reflectance);
+            vec3 sky = abzaSkyColor(surfacePos, rayDir, skyColor);
+            #ifdef ABZA_SKY_REFLECTION_FOG
+                // (each pixel keeps its noise: nothing averages it over frames)
+                sky = abzaAirFog(sky, AbzaAirStretch(surfacePos, rayDir, ABZA_SKY_BLOCKS, true, 1.0, 1.0, vec2(0.0)), bayer64(gl_FragCoord.xy));
+            #endif
+            color = mix(color, sky, reflectance);
         #endif
         return color;
     }

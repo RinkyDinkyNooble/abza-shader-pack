@@ -16,6 +16,7 @@
     #endif
     #include "/abza/lighting/Ambient.glsl"
     #include "/abza/lighting/NightLight.glsl"
+    #include "/abza/lighting/Lamps.glsl"
     #if defined ABZA_CLOUD_SKY && defined ABZA_NO_COMPANION_CLOUDS
         #include "/abza/sky/CloudSky.glsl"
     #endif
@@ -77,9 +78,10 @@
     // Light reaching a surface a reflection finds off screen (a voxel face, the player, a companion cube texel), as
     // Deferred11, Deferred12 and Composite5 light terrain: block light, the minimum light, night vision, and sky light
     // and sunlight through the shadow map where the world has them. translucent is 1 on thin surfaces sunlight passes
-    // through (plants), which are lit on both sides as Sundial's subsurface scattering lights them on screen.
+    // through (plants), which are lit on both sides as Sundial's subsurface scattering lights them on screen. groundPlant: a plant
+    // that no other plant shades in flashlights (abzaGroundPlant).
     // ambientShade and directShade: what steady ambient occlusion leaves of the ambient and the direct light (abzaLatticeShade)
-    vec3 abzaSurfaceLight(float blockLevel, float skyLevel, vec3 worldPos, vec3 normal, float translucent, float ambientShade, float directShade) {
+    vec3 abzaSurfaceLight(float blockLevel, float skyLevel, vec3 worldPos, vec3 normal, float translucent, bool groundPlant, float ambientShade, float directShade) {
         vec3 light = abzaAmbientLight(blockLevel, skyLevel, worldPos, normal, translucent > 0.5, abzaNightLight()) * (ABZA_ROUGH_AMBIENT * ambientShade);
         #if defined SHADOW_AND_SKY && ABZA_DIRECT_LIGHT == 1
             float NdotL = dot(normal, shadowDirection);
@@ -88,11 +90,18 @@
                 light += abzaSurfaceSunlight(skyLevel, worldPos, normal, NdotL) * direct * directShade;
             }
         #endif
+        #ifdef ABZA_LAMPS
+            vec3 lamps = abzaLampSurfaceLight(worldPos, normal, translucent, groundPlant) * directShade;
+            light += lamps;
+            #ifdef ABZA_LAMP_SHARE
+                abzaLampsHere = lamps;
+            #endif
+        #endif
         return light;
     }
 
     vec3 abzaSurfaceLight(float blockLevel, float skyLevel, vec3 worldPos, vec3 normal, float translucent) {
-        return abzaSurfaceLight(blockLevel, skyLevel, worldPos, normal, translucent, 1.0, 1.0);
+        return abzaSurfaceLight(blockLevel, skyLevel, worldPos, normal, translucent, false, 1.0, 1.0);
     }
 
     vec3 abzaSurfaceLight(float blockLevel, float skyLevel, vec3 worldPos, vec3 normal) {

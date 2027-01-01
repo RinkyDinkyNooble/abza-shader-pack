@@ -23,7 +23,6 @@
 layout(location = 0) out vec4 texBuffer3;
 layout(location = 1) out vec4 texBuffer4;
 layout(location = 2) out vec4 texBuffer5;
-layout(location = 3) out float texBuffer13;
 
 in float smoothCenterDepth;
 in vec2 texcoord;
@@ -47,6 +46,12 @@ in vec2 texcoord;
 #include "/abza/temporal/Temporal.glsl"
 #include "/abza/temporal/History.glsl"
 #include "/abza/temporal/KeptTexels.glsl"
+
+#if TAA_STYLE == 2
+    layout(location = 3) out vec4 texBuffer13;
+#else
+    layout(location = 3) out float texBuffer13;
+#endif
 
 float getFarthestPrevDepth(vec2 coord, out float nearest) {
     float farthest = 0.0;
@@ -267,7 +272,9 @@ void main() {
 
     float blendWeight = float(!jumped);
     float historyFrames = 0.0;
-    float distanceFactor = 1.0;
+    // colortex5's z: the surface's distance factor in style 1, 1.0 and how far a thin light is held in style 2
+    float clipFactor = 1.0;
+    vec2 thinLight = vec2(0.0);
     #ifdef TAA
         float depthDiffFactor = getDepthConfidenceFactor(closest, velocity);
         if (depthDiffFactor < 0.5 && !jumped) {
@@ -281,14 +288,27 @@ void main() {
         }
 
         #if TAA_STYLE == 0
-            blendWeight *= TAA_HISTORY_WEIGHT - TAA_HISTORY_WEIGHT * min(0.8, 4.5 * pow(dot(velocity.xy, velocity.xy), 0.25)) * step(closest.z, 0.999999);
+            blendWeight *= abzaTaaMotionWeight(velocity.xy, closest.z);
+        #elif TAA_STYLE == 2
+            blendWeight *= abzaTaaMotionWeight(abzaShowsEntity(texel) ? velocity.xy : abzaMovementBeyondTurn(texcoord, velocity.xy), closest.z);
         #endif
         blendWeight *= float(all(lessThan(floatBitsToUint(closest.st + velocity.st), floatBitsToUint(screenEdge))));
         blendWeight *= depthDiffFactor;
-        #if TAA_STYLE != 0
-            distanceFactor = abzaTaaDistanceFactor(closest);
+        #if TAA_STYLE == 1
+            clipFactor = abzaTaaDistanceFactor(closest);
         #endif
-        blendWeight = abzaTaaHistoryWeight(closest.st + velocity.st, blendWeight, distanceFactor, historyFrames);
+        float thinHold = 0.0;
+        #ifdef ABZA_THIN_LIGHTS
+            bool thinSeen = false;
+            if (!jumped) {
+                thinLight = abzaThinLight(texcoord, texel, closest.st + velocity.st, texelFetch(depthtex0, texel, 0).r, velocity.st, blendWeight, thinHold, thinSeen);
+            }
+        #endif
+        blendWeight = abzaTaaHistoryWeight(closest.st + velocity.st, blendWeight, clipFactor, thinHold, historyFrames);
+        #ifdef ABZA_THIN_LIGHTS
+            historyFrames = abzaThinLightHistory(historyFrames, thinHold, thinSeen);
+            clipFactor += thinHold;
+        #endif
         #if SR_ENABLE
             blendWeight = 0.0;
         #endif
@@ -297,8 +317,12 @@ void main() {
     #if SR_ENABLE
         velocity.st *= upscaleRatio;
     #endif
-    texBuffer5 = vec4(velocity.st, distanceFactor, blendWeight);
-    texBuffer13 = historyFrames;
+    texBuffer5 = vec4(velocity.st, clipFactor, blendWeight);
+    #if TAA_STYLE == 2
+        texBuffer13 = vec4(historyFrames, thinLight, 0.0);
+    #else
+        texBuffer13 = historyFrames;
+    #endif
 }
 
 /* RENDERTARGETS: 3,4,5,13 */
